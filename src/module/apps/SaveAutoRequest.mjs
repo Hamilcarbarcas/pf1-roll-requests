@@ -152,8 +152,14 @@ export class SaveAutoRequest {
     const itemId = message.system?.item?.id;
     if (!actionId || !itemId) return null;
 
-    const actor = message.system.actor ? fromUuidSync(message.system.actor) : null;
-    const item = actor?.items?.get(itemId) ?? null;
+    let actor = message.system.actor ? fromUuidSync(message.system.actor) : null;
+    let item = actor?.items?.get(itemId) ?? null;
+    // An action used on documents that were never saved (astora-mod's Area Action) has no actor
+    // to find by UUID; the message's own item lookup, which that module answers, still finds it.
+    if (!item) {
+      item = message.itemSource ?? null;
+      actor = item?.actor ?? actor;
+    }
     if (!item) return null;
 
     const cfg = item.getFlag(MODULE_ID, "checks")?.[actionId];
