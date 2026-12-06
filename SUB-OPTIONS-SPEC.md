@@ -185,13 +185,24 @@ Monster Lore's check is about a creature, and a provider can map a creature to i
 Knowledge check identifying undead). Providers gained an optional
 `forCreature(type, key, { type, subtypes })`, PF1 creature type and subtype keys;
 `creatureTags()` calls it. Monster Lore passes the chosen type (kebab key to PF1's
-camelCase) and, when the reference monster is of that type, its subtypes.
+camelCase) and, when the reference monster is of that type, its subtypes (standard and, since
+2026-12-04, custom ones as typed, so a provider should match them case-insensitively).
 
 Naming the tag on the cards would tell players the type where the skill alone doesn't
 (Arcana covers constructs, dragons and magical beasts). A request field `hideTags` keeps
 `displayName` to the plain check name and reaches the provider as
 `rollOptions(type, key, ids, { hidden })`, so it can keep its own labels general too.
 Monster Lore sets it.
+
+## §12 Untrained by provider (2026-12-04)
+
+The trained-only gate (a skill with `rt` and no ranks) already lifts for Knowledge at DC 10
+or lower and for a row with `allowUntrained`. Some actors may roll a check untrained only for
+a certain use: a ranger's Knowledge to identify their favored enemy. The rule lives with the
+provider's vocabulary, so providers gained an optional
+`allowsUntrained(type, key, ids, actor)`, called through `untrainedAllowed(check, actor)` with
+the request's tags. Only `true` lifts the gate. Aid rolls carry no tags, so only a rule for the
+plain check applies to them.
 
 ## §9 Decisions
 

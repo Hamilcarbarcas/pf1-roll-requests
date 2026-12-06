@@ -185,14 +185,16 @@ export class MonsterLore extends HandlebarsApplicationMixin(ApplicationV2) {
 
   /**
    * The creature the checks are about, in PF1 keys: the chosen type, plus the
-   * reference monster's subtypes when it is of that type. Sub-option providers
+   * reference monster's subtypes (standard and custom) when it is of that type. Sub-option providers
    * turn it into tags (SUB-OPTIONS-SPEC §11).
    */
   _creature() {
     const type = this.monsterType.replace(/-([a-z])/g, (_, c) => c.toUpperCase());
     const actor = this.referenceActor;
     const sameType = actor && readMonsterStats(actor).typeKey === this.monsterType;
-    const subtypes = sameType ? [...(actor.system?.traits?.creatureSubtypes?.standard ?? [])] : [];
+    // Custom subtypes too: a setting's own (Goliath, Dragonblood) are only there.
+    const cs = actor?.system?.traits?.creatureSubtypes;
+    const subtypes = sameType ? [...(cs?.standard ?? []), ...(cs?.custom ?? [])] : [];
     return { type, subtypes };
   }
 

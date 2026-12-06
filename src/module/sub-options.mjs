@@ -26,6 +26,8 @@ const providers = new Map();
  *   Ids for a check about a creature: PF1 creature type and subtype keys (§11).
  * @param {(type: string, key: string, roll: Roll) => string[]} [provider.notes] - Notes the roll's
  *   tags produced, for the request card (the roll's own card is never posted).
+ * @param {(type: string, key: string, ids: string[], actor: Actor) => boolean} [provider.allowsUntrained]
+ *   Whether the actor may roll this trained-only check without ranks, for these ids (§12).
  */
 export function registerSubOptions(provider) {
   if (!provider?.id || !Array.isArray(provider.types) || typeof provider.options !== "function") {
@@ -125,6 +127,12 @@ export function providerNotes(check, roll) {
   if (!check?.type || !roll) return [];
   const notes = call(check.type, "notes", [], check.type, check.key, roll);
   return Array.isArray(notes) ? notes.filter((n) => typeof n === "string" && n) : [];
+}
+
+/** Whether the provider lifts the trained-only gate for this actor's check (§12). */
+export function untrainedAllowed(check, actor) {
+  if (!check?.type || !actor) return false;
+  return call(check.type, "allowsUntrained", false, check.type, check.key, normalizeTags(check.tags), actor) === true;
 }
 
 /** Tags a source card implies for a save request (§7). */

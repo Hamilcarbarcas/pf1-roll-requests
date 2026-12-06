@@ -12,7 +12,7 @@ import { ApplyRollPicker } from "./ApplyRollPicker.mjs";
 import { opposedOutcome } from "./OpposedCheck.mjs";
 import { joinTerms, subjectFor, subjectModifiers } from "../subject.mjs";
 import { aidBonusFor } from "../house-rules.mjs";
-import { displayName, providerNotes, rollOptionsFor } from "../sub-options.mjs";
+import { displayName, providerNotes, rollOptionsFor, untrainedAllowed } from "../sub-options.mjs";
 import { bestModifier, notesContext, rollSpellcasting } from "../spellcasting.mjs";
 
 const MODULE_ID = "pf1-roll-requests";
@@ -1887,7 +1887,9 @@ export class RollRequestChat {
         // for a caller whose rules allow this check untrained in this case.
         const rowUntrainedOk = rollType === "targeted"
           && !!currentFlags.targetedActors?.find(t => t.id === targetActorId)?.allowUntrained;
-        if (!knowledgeUntrainedOk && !rowUntrainedOk) {
+        // The sub-options provider may know a rule of the actor's that allows it, such as a
+        // bonus marked usable untrained for this use (SUB-OPTIONS-SPEC §12).
+        if (!knowledgeUntrainedOk && !rowUntrainedOk && !untrainedAllowed(request, actor)) {
           ui.notifications.warn(
             game.i18n.format("RR.Notif.TrainedOnly", { name: actor.name, check: request.name })
           );

@@ -517,6 +517,8 @@ game.pf1RollRequests.registerSubOptions({
   forCreature: (type, key, { type: creatureType, subtypes }) => [],
   // Optional: notes the roll's sub-options produced, shown on the request card.
   notes: (type, key, roll) => [],
+  // Optional: true lets the actor roll this trained-only skill without ranks for these ids.
+  allowsUntrained: (type, key, ids, actor) => false,
 });
 ```
 
@@ -534,6 +536,8 @@ game.pf1RollRequests.registerSubOptions({
   (`details.hidden`), for checks whose tags would give something away.
 - Monster Lore requests carry `forCreature`'s ids for the chosen type (and the reference
   monster's subtypes), hidden.
+- `allowsUntrained` is asked when an actor without ranks rolls a trained-only skill, after
+  the Knowledge DC 10 and `allowUntrained` exceptions; `true` lets the roll go ahead.
 - Aid Another rolls never carry them. Apply Roll matches on the check alone.
 
 ## Card Summaries (live aggregates)
