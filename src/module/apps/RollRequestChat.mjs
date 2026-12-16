@@ -1092,8 +1092,7 @@ export class RollRequestChat {
 
         if (showControls && (flags.targetedActors?.length ?? 0) > 1) {
           // Roll All / Roll NPCs bulk buttons at top of card body. A locked card
-          // accepts no further results, so they are omitted — the token-selection
-          // footer below still is, since selecting tokens is not a result.
+          // accepts no further results, so they are omitted.
           if (!flags.locked && !flags.targetsOnly) {
             const bulkBtns = document.createElement("div");
             bulkBtns.className = "arr-save-bulk-btns flexrow";
@@ -1107,25 +1106,9 @@ export class RollRequestChat {
               RollRequestChat._bindBusyClick(btn, () => RollRequestChat._bulkRollSave(message, btn.dataset.bulk, slot));
             });
           }
-
-          // Select All / Passed / Failed footer. Passed and Failed partition a
-          // set of results, so a card that never gets any keeps only Select All.
-          const selectFooter = document.createElement("div");
-          selectFooter.className = "arr-save-select-footer flexrow";
-          selectFooter.innerHTML =
-            `<button type="button" class="arr-save-sel-btn" data-select="all">${game.i18n.localize("RR.Bulk.SelectAll")}</button>` +
-            (flags.targetsOnly ? "" :
-              `<button type="button" class="arr-save-sel-btn" data-select="passed">${game.i18n.localize("RR.Bulk.SelectPassed")}</button>` +
-              `<button type="button" class="arr-save-sel-btn" data-select="failed">${game.i18n.localize("RR.Bulk.SelectFailed")}</button>`);
-          card.appendChild(selectFooter);
-          selectFooter.querySelectorAll("[data-select]").forEach(btn => {
-            btn.addEventListener("click", (e) => {
-              e.preventDefault();
-              const currentFlags = RollRequestChat._readState(message, slot);
-              if (currentFlags) RollRequestChat._selectSaveTokens(currentFlags, btn.dataset.select);
-            });
-          });
         }
+
+        if (showControls) RollRequestChat._addSelectFooter(card, message, flags, slot);
       }
 
       // Combined row-click dropdown (defenses + post-roll details) — only the
@@ -1158,8 +1141,42 @@ export class RollRequestChat {
       });
     }
 
+    // Select by result, for the same "apply to selected" flow as on save requests. A
+    // selection card's results are choices, not passes or fails.
+    if (showControls && game.user.isGM && !flags.isSaveRequest && !flags.selectFromTable) {
+      RollRequestChat._addSelectFooter(card, message, flags, slot);
+    }
+
     // Portrait/name hover → highlight the token on canvas
     RollRequestChat._bindTargetedTokenHover(card, flags);
+  }
+
+  /**
+   * Select All / Passed / Failed footer: selects the targets' tokens on canvas, so a
+   * button that applies to selected tokens (PF1's damage buttons, another module's
+   * Apply) can follow. Shown only with more than one target (one row needs no
+   * partitioning), and on a locked card too, since selecting is not a result. Passed and Failed need a DC to judge by, and a card
+   * that never gets results keeps only Select All.
+   */
+  static _addSelectFooter(card, message, flags, slot) {
+    if (!(flags.targetedActors?.length > 1)) return;
+    const judged = !flags.targetsOnly && flags.dc != null && flags.dc !== "";
+    const selectFooter = document.createElement("div");
+    selectFooter.className = "arr-save-select-footer flexrow";
+    selectFooter.innerHTML =
+      `<button type="button" class="arr-save-sel-btn" data-select="all">${game.i18n.localize("RR.Bulk.SelectAll")}</button>` +
+      (judged
+        ? `<button type="button" class="arr-save-sel-btn" data-select="passed">${game.i18n.localize("RR.Bulk.SelectPassed")}</button>` +
+          `<button type="button" class="arr-save-sel-btn" data-select="failed">${game.i18n.localize("RR.Bulk.SelectFailed")}</button>`
+        : "");
+    card.appendChild(selectFooter);
+    selectFooter.querySelectorAll("[data-select]").forEach(btn => {
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        const currentFlags = RollRequestChat._readState(message, slot);
+        if (currentFlags) RollRequestChat._selectSaveTokens(currentFlags, btn.dataset.select);
+      });
+    });
   }
 
   /**
@@ -3698,7 +3715,7 @@ export class RollRequestChat {
   }
 
   // ----------------------------------------------------------
-  // Select canvas tokens by save result (save requests only)
+  // Select canvas tokens by result (targeted cards with a DC)
   // ----------------------------------------------------------
 
   static _selectSaveTokens(flags, which) {

@@ -16,7 +16,7 @@ import { OPPOSED_SUMMARY_KEY, opposedSummary } from "./apps/OpposedCheck.mjs";
 import { SocketHandler } from "./SocketHandler.mjs";
 import { HOUSE_RULES_SETTING, LEGACY_UNCAP_SETTING, migrateLegacySetting, spellcraftDC } from "./house-rules.mjs";
 import { normalizeSubject, takesSubject } from "./subject.mjs";
-import { normalizeTags, registerSubOptions, unregisterSubOptions } from "./sub-options.mjs";
+import { normalizeTags, publicApi as subOptionsApi, registerSubOptions, unregisterSubOptions } from "./sub-options.mjs";
 import { SPELLCASTING_KEYS, spellcastingName } from "./spellcasting.mjs";
 
 const MODULE_ID = "pf1-roll-requests";
@@ -36,6 +36,8 @@ Hooks.once("init", () => {
   // Public API for a check's sub-options: skill uses, save categories (SUB-OPTIONS-SPEC §2).
   game.pf1RollRequests.registerSubOptions = registerSubOptions;
   game.pf1RollRequests.unregisterSubOptions = unregisterSubOptions;
+  // Authoring against them from another module: labels, the selector, roll options (SUB-OPTIONS-SPEC §13).
+  game.pf1RollRequests.subOptions = subOptionsApi;
 
   // Public API for registering card summary formatters (live aggregate displays).
   game.pf1RollRequests.registerSummary = RollRequestChat.registerSummary;

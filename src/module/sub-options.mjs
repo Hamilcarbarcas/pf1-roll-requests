@@ -18,7 +18,8 @@ const providers = new Map();
  * @param {(type: string, key: string) => Array<{id: string, label: string, group?: string}>} provider.options
  * @param {(type: string) => boolean} [provider.multiple]
  * @param {(type: string, key: string) => string[]} [provider.common]
- * @param {(type: string, key: string, current: string[]) => Promise<string[]|null>} [provider.pick]
+ * @param {(type: string, key: string, current: string[], details?: {locked?: string[], title?: string}) => Promise<string[]|null>} [provider.pick]
+ *   `details.locked`: ids the caller's own data gives, shown fixed and left out of the result (§13).
  * @param {(type: string, key: string, ids: string[], details: {hidden: boolean}) => object} provider.rollOptions
  *   `hidden`: the request keeps its tags off the cards (§11), so the roll should too.
  * @param {(message: ChatMessage) => string[]} [provider.forMessage]
@@ -76,9 +77,9 @@ export function canPick(type) {
 }
 
 /** The provider's full selector; resolves to ids, or null when dismissed. */
-export async function pickMore(type, key, current) {
+export async function pickMore(type, key, current, details = {}) {
   try {
-    return (await call(type, "pick", null, type, key, current)) ?? null;
+    return (await call(type, "pick", null, type, key, current, details)) ?? null;
   } catch (err) {
     console.error(`${MODULE_ID} | sub-options pick failed:`, err);
     return null;
@@ -135,7 +136,31 @@ export function untrainedAllowed(check, actor) {
   return call(check.type, "allowsUntrained", false, check.type, check.key, normalizeTags(check.tags), actor) === true;
 }
 
-/** Tags a source card implies for a save request (§7). */
+/**
+ * Card flag naming a card's save tags, for a card built by another module with no action to
+ * carry them: `flags.pf1-roll-requests.saveTags = [ids]` (§13).
+ */
+export const CARD_FLAG = "saveTags";
+
+/** Tags a source card implies for a save request: the provider's reading plus the card flag (§7, §13). */
 export function messageTags(message) {
-  return normalizeTags(call("save", "forMessage", [], message));
+  const carded = normalizeTags(message?.flags?.[MODULE_ID]?.[CARD_FLAG]);
+  return normalizeTags([...call("save", "forMessage", [], message), ...carded]);
 }
+
+/** Whether a provider serves this request type. */
+export const hasProvider = (type) => providers.has(type);
+
+/**
+ * The sub-options surface other modules author against (§13): labels for stored ids, the
+ * provider's selector, and the roll options a direct roll needs. Everything is a no-op without
+ * a provider, so a caller can show its row only when `available` says so.
+ */
+export const publicApi = Object.freeze({
+  CARD_FLAG,
+  available: (type = "save") => hasProvider(type),
+  canPick: (type = "save") => canPick(type),
+  labels: (type, key, ids) => tagLabels({ type, key, tags: ids }),
+  pick: (type, key, current, details) => pickMore(type, key, normalizeTags(current), details),
+  rollOptions: (type, key, ids) => rollOptionsFor({ type, key, tags: ids }),
+});

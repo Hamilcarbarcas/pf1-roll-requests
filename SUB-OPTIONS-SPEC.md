@@ -211,3 +211,22 @@ plain check applies to them.
 2. Hover: 250 ms open, 200 ms close. Tune in play.
 3. Card titles use `RR.SubOptions.SaveName` / `CheckName`: "{name} (against {tags})" and
    "{name} ({tags})", rather than the dash form sketched in §6.
+
+## §13 Authoring from other modules (2026-12-15)
+
+Patrick wants Save Against "wherever we add an option for a saving throw in our mods". Other
+modules reach the vocabulary through Roll Requests rather than astora-mod (his call, 2026-12-15),
+so each depends only on the module they already use for saves.
+
+- **`game.pf1RollRequests.subOptions`**: `available(type)`, `canPick(type)`,
+  `labels(type, key, ids)`, `pick(type, key, current, { locked, title })`,
+  `rollOptions(type, key, ids)`, `CARD_FLAG`. All are no-ops without a provider.
+- **`pick` details:** a provider's `pick` now receives a fourth argument; `locked` ids show checked
+  and fixed and are left out of the result (an affliction's kind, a spell's descriptors).
+- **Card flag:** `flags.pf1-roll-requests.saveTags = [ids]` on a card with a PF1 save button that
+  no action of its own describes (a damage over time tick, a Quick Damage card). `messageTags`
+  merges it with the provider's `forMessage`, so an auto-save request carries it; astora-mod's
+  card-reference reader merges it too, so the save button carries it.
+- **The row:** the common kit's `sheet/save-against.mjs` (1.11.0) draws the Save Against row from
+  this API and has helpers for the three roll paths: request `tags`, the card flag, and
+  `rollOptions` for a direct `rollSavingThrow`.

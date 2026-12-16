@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **Sub-options for other modules (API).** `game.pf1RollRequests.subOptions` gives labels, the provider's selector (`pick`, with fixed `locked` ids) and roll options to modules that author their own saves, and a card flag `flags.pf1-roll-requests.saveTags` names a card's save tags for auto-save requests. See [api.md](api.md#authoring-sub-options-from-another-module).
 - **Untrained by provider (API).** A sub-options provider can take optional `allowsUntrained(type, key, ids, actor)`; returning `true` lets that actor roll a trained-only skill without ranks for the request's tags, such as Knowledge to identify a ranger's favored enemy. See [api.md](api.md#sub-options).
 - **Untrained rows (API).** A `targetedActors` entry takes `allowUntrained: true`, which lets that row's actor roll a trained-only skill without ranks. See [api.md](api.md#creating-requests).
 - **Embedded target lists (API).** `embed()` takes `targetsOnly: true`: a target list with nothing to roll (portrait rows, defenses dropdown, token controls), the same widget **Replace All Target Lists** puts on a plain attack card, for a host card whose own target box the auto-conversion doesn't reach. Needs only `targetedActors`; `autoExpand` (default `true`) opens a sole target's defenses. See [api.md](api.md#options).
@@ -51,6 +52,11 @@
 - **`autoRoll`, `targetedActors`, and `mode: "targeted"`** are now documented in [api.md](api.md#creating-requests) and in `createRequest`'s JSDoc. All three already worked; only the reference was missing them.
 
 ### Changed
+
+- **Select All / Passed / Failed on every multi-target card** (2026-12-15, untested): targeted
+  checks with more than one target (including other modules' embeds) gain them, as save cards
+  already had, so an "apply to selected" button can follow the roll. One-target cards still go
+  without.
 - **Monster Lore passes custom subtypes too.** A reference monster's custom creature subtypes (a setting's own, like Goliath) now reach the sub-options provider beside the standard ones.
 - **Uncap Aid Another is now part of House Rules.** The separate setting is gone. A world that had it on starts with House Rules on.
 - **Save requests follow PF1's Obscure Save DCs.** With the system setting **Obscure Save DCs** on, an auto-generated save request no longer shows its DC to a player who can't observe the acting creature. This is the same rule PF1 applies to its own save button on that card, so the two always agree. The GM, the message's author, and anyone with Observer permission still see the DC. With the setting off, nothing changes.

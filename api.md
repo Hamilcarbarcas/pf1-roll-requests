@@ -540,6 +540,26 @@ game.pf1RollRequests.registerSubOptions({
   the Knowledge DC 10 and `allowUntrained` exceptions; `true` lets the roll go ahead.
 - Aid Another rolls never carry them. Apply Roll matches on the check alone.
 
+### Authoring sub-options from another module
+
+A module with its own save option can offer the same Save Against choice without knowing the
+provider's vocabulary:
+
+```js
+const sub = game.pf1RollRequests.subOptions;
+if (sub.available("save")) {
+  sub.labels("save", "fort", ["poison"]);           // ["Poison"]
+  const ids = await sub.pick("save", "fort", current, { locked: ["poison"], title: "Save Against" });
+  sub.rollOptions("save", "fort", ids);             // spread into actor.rollSavingThrow
+}
+```
+
+- `pick` resolves to the chosen ids without the `locked` ones, or `null` when dismissed.
+- Requests and embeds take the ids as `tags`.
+- A card with a PF1 save button that no action describes can name them in
+  `flags["pf1-roll-requests"].saveTags` (`sub.CARD_FLAG`). Auto-save requests made from that card
+  carry them, and so does the provider's own reading of the save button.
+
 ## Card Summaries (live aggregates)
 
 A request can display a running aggregate line in its card — for example, a cumulative tally derived from every roll as results come in. Register a formatter and reference it by key on the request:
