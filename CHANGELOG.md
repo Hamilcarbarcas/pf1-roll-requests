@@ -10,6 +10,7 @@
 ## [Unreleased]
 
 ### Added
+- **Reveal from the chat context menu.** Right-click a request card for **Reveal Rolls**, **Reveal Pass/Fail**, **Reveal DC**, or **Reveal All** (GM only). Each entry appears only while that part is still hidden. Revealing anything on a private card makes it public, showing only the parts chosen. Covers every request on the card, auto-save requests included, where **Reveal DC** overrides PF1's **Obscure Save DCs** for those requests. Through the API, `game.pf1RollRequests.reveal(message, parts)` and `revealable(message)`. See [api.md](api.md#revealing-results).
 - **Sub-options for other modules (API).** `game.pf1RollRequests.subOptions` gives labels, the provider's selector (`pick`, with fixed `locked` ids) and roll options to modules that author their own saves, and a card flag `flags.pf1-roll-requests.saveTags` names a card's save tags for auto-save requests. See [api.md](api.md#authoring-sub-options-from-another-module).
 - **Untrained by provider (API).** A sub-options provider can take optional `allowsUntrained(type, key, ids, actor)`; returning `true` lets that actor roll a trained-only skill without ranks for the request's tags, such as Knowledge to identify a ranger's favored enemy. See [api.md](api.md#sub-options).
 - **Untrained rows (API).** A `targetedActors` entry takes `allowUntrained: true`, which lets that row's actor roll a trained-only skill without ranks. See [api.md](api.md#creating-requests).
@@ -53,6 +54,7 @@
 
 ### Changed
 
+- **Monster Lore: questions per roller, recorded on the card.** The "Questions earned" tally now also lists each roller who earned questions, with their own count and one numbered entry per question. Click an entry to write it down: players write the questions of characters they own (until the GM answers), and the GM writes questions and answers, and can add questions past the earned count. The questions and answers stay on the chat card as a record.
 - **Select All / Passed / Failed on every multi-target card** (2026-12-15, untested): targeted
   checks with more than one target (including other modules' embeds) gain them, as save cards
   already had, so an "apply to selected" button can follow the roll. One-target cards still go

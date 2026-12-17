@@ -12,6 +12,7 @@
 // Opened as a Quick Action from the Roll Request window (see roll-options.mjs).
 
 import { creatureTags } from "../sub-options.mjs";
+import { RollRequestChat } from "./RollRequestChat.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -352,22 +353,221 @@ export class MonsterLore extends HandlebarsApplicationMixin(ApplicationV2) {
 // ============================================================
 // Summary formatter
 //
-// Renders a live running tally of the questions the party has earned.
-// Each passing knowledge check earns 1 question, +1 per full 5 by which
-// it beats the DC. Recomputed from results on every roll (no accumulation).
+// Renders the questions the party has earned: the total, then each roller
+// who earned any with their own count and one line per question. Each
+// passing knowledge check earns 1 question, +1 per full 5 by which it beats
+// the DC. Recomputed from results on every roll (no accumulation).
+//
+// Questions and answers are kept on the card for the record, in
+// flags.<MODULE_ID>.loreQA, keyed like rolledActors (the roller's token id):
+//   loreQA[key] = [{ q, a }, ...]   (index = question number - 1)
+// A player writes the questions of rollers they own, until the GM answers
+// one; the GM writes both. Only a GM writes to the message, so a player's
+// edit crosses the socket to the active GM (SocketHandler "loreEntry").
 // ============================================================
 
 /** Summary key shared between Monster Lore requests and its formatter. */
 export const MONSTER_LORE_SUMMARY_KEY = "pf1-monster-lore";
 
+/** Longest question or answer kept, in characters. */
+const LORE_TEXT_MAX = 2000;
+
+/** Questions a check total earns against a DC. */
+export function questionsEarned(total, dc) {
+  if (typeof total !== "number" || dc == null || total < dc) return 0;
+  return 1 + Math.floor((total - dc) / 5);
+}
+
+/** How many question lines a roller's block shows: earned, or more if the GM added some. */
+function loreSlotCount(entry, dc, qa) {
+  return Math.max(questionsEarned(entry?.total, dc), qa?.length ?? 0);
+}
+
 /** @param {object} flags - The Monster Lore card's current flag state. */
 export function monsterLoreSummary(flags) {
   const dc = flags.dc;
   if (dc == null) return "";
+  const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
+  const loreQA = flags.loreQA ?? {};
   let questions = 0;
-  for (const r of Object.values(flags.rolledActors ?? {})) {
-    if (typeof r.total !== "number") continue;
-    if (r.total >= dc) questions += 1 + Math.floor((r.total - dc) / 5);
+  const blocks = [];
+  for (const [key, r] of Object.entries(flags.rolledActors ?? {})) {
+    const earned = questionsEarned(r.total, dc);
+    questions += earned;
+    const qa = loreQA[key] ?? [];
+    const slots = loreSlotCount(r, dc, qa);
+    if (!slots) continue;
+
+    const lines = [];
+    for (let i = 0; i < slots; i++) {
+      const q = qa[i]?.q ?? "";
+      const a = qa[i]?.a ?? "";
+      const qHtml = q ? esc(q) : `<span class="ml-qa-empty">${game.i18n.localize("RR.ML.QA.NoQuestion")}</span>`;
+      const aHtml = a ? `<div class="ml-qa-a">${esc(a)}</div>` : "";
+      lines.push(`<li class="ml-qa-slot" data-index="${i}"${a ? ' data-answered="1"' : ""}>`
+        + `<div class="ml-qa-q">${qHtml}</div>${aHtml}</li>`);
+    }
+    const addBtn = `<a class="ml-qa-add gm-only" title="${game.i18n.localize("RR.ML.QA.AddTitle")}"><i class="fas fa-plus"></i></a>`;
+    blocks.push(`<div class="ml-qa-roller" data-key="${esc(key)}">`
+      + `<div class="ml-qa-head"><img class="ml-qa-img" src="${esc(r.actorImg)}" />`
+      + `<span class="ml-qa-name">${esc(r.actorName)}</span>`
+      + `<span class="ml-qa-count" title="${game.i18n.localize("RR.ML.QA.CountTitle")}"><i class="fas fa-circle-question"></i> ${earned}</span>`
+      + `${addBtn}</div>`
+      + `<ol class="ml-qa-list">${lines.join("")}</ol></div>`);
   }
-  return `<i class="fas fa-circle-question"></i> <strong>${game.i18n.localize("RR.ML.QuestionsEarned")}</strong> ${questions}`;
+  const total = `<div class="ml-qa-total"><i class="fas fa-circle-question"></i> <strong>${game.i18n.localize("RR.ML.QuestionsEarned")}</strong> ${questions}</div>`;
+  return blocks.length ? `${total}<div class="ml-qa">${blocks.join("")}</div>` : total;
+}
+
+// ============================================================
+// Questions and answers on the card
+// ============================================================
+
+/** The actor behind a roller's result: its token on the viewed scene, else the world actor. */
+function rollerActor(entry) {
+  return canvas?.scene?.tokens?.get(entry?.tokenId)?.actor ?? game.actors.get(entry?.actorId) ?? null;
+}
+
+/**
+ * Make a rendered Monster Lore card's question lines clickable for whoever may
+ * edit them. Called from renderChatMessageHTML after the card's own binding.
+ *
+ * @param {ChatMessage} message
+ * @param {HTMLElement|jQuery} html
+ */
+export function bindLoreCard(message, html) {
+  const flags = message.flags?.[MODULE_ID];
+  if (flags?.summaryKey !== MONSTER_LORE_SUMMARY_KEY) return;
+  const root = html instanceof HTMLElement ? html : html?.[0];
+  for (const roller of root?.querySelectorAll?.(".ml-qa-roller") ?? []) {
+    const key = roller.dataset.key;
+    const entry = flags.rolledActors?.[key];
+    if (!entry) continue;
+    const owns = game.user.isGM || !!rollerActor(entry)?.isOwner;
+    for (const slot of roller.querySelectorAll(".ml-qa-slot")) {
+      // A player's question stands once the GM has answered it.
+      if (!game.user.isGM && (!owns || slot.dataset.answered)) continue;
+      slot.classList.add("ml-qa-editable");
+      slot.addEventListener("click", () => editLoreEntry(message, key, Number(slot.dataset.index)));
+    }
+    if (game.user.isGM) {
+      const add = roller.querySelector(".ml-qa-add");
+      const next = roller.querySelectorAll(".ml-qa-slot").length;
+      add?.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        editLoreEntry(message, key, next);
+      });
+    }
+  }
+}
+
+/**
+ * Open the edit dialog for one question line and save what comes back.
+ * The GM gets the question and the answer; a player only the question.
+ */
+async function editLoreEntry(message, key, index) {
+  const flags = message.flags?.[MODULE_ID] ?? {};
+  const entry = flags.rolledActors?.[key];
+  if (!entry) return;
+  const current = flags.loreQA?.[key]?.[index] ?? {};
+  const isGM = game.user.isGM;
+  const esc = (s) => foundry.utils.escapeHTML(String(s ?? ""));
+
+  const answerField = isGM
+    ? `<div class="form-group stacked"><label>${game.i18n.localize("RR.ML.QA.Answer")}</label>`
+      + `<textarea name="answer" rows="4">${esc(current.a)}</textarea></div>`
+    : "";
+  const content = `<div class="ml-qa-dialog">`
+    + `<div class="form-group stacked"><label>${game.i18n.localize("RR.ML.QA.Question")}</label>`
+    + `<textarea name="question" rows="3" autofocus>${esc(current.q)}</textarea></div>`
+    + `${answerField}</div>`;
+
+  const result = await foundry.applications.api.DialogV2.prompt({
+    window: { title: game.i18n.format("RR.ML.QA.DialogTitle", { name: entry.actorName, n: index + 1 }) },
+    position: { width: 420 },
+    content,
+    ok: {
+      label: game.i18n.localize("RR.ML.QA.Save"),
+      callback: (_event, button) => ({
+        question: button.form.elements.question.value,
+        answer: button.form.elements.answer?.value,
+      }),
+    },
+    rejectClose: false,
+  });
+  if (!result) return;
+
+  const edit = { question: result.question };
+  if (isGM) edit.answer = result.answer;
+
+  if (isGM) {
+    await applyLoreEntry(message, key, index, edit, game.user);
+    return;
+  }
+  if (!game.users.activeGM) {
+    ui.notifications.warn(game.i18n.localize("RR.ML.QA.NoGM"));
+    return;
+  }
+  game.socket.emit(`module.${MODULE_ID}`, {
+    action: "loreEntry", messageId: message.id, key, index, edit, userId: game.user.id,
+  });
+}
+
+/**
+ * Write one question line to the card, GM-side, inside the message's update
+ * queue. Checks the editing user's rights against freshly committed flags:
+ * a player may only set the question of a roller they own, and not once it
+ * is answered.
+ *
+ * @param {ChatMessage} message
+ * @param {string} key - The roller's key in rolledActors.
+ * @param {number} index - Question number - 1.
+ * @param {{question?: string, answer?: string}} edit
+ * @param {User} user - Who made the edit.
+ * @returns {Promise<boolean>} Whether it was written.
+ */
+export async function applyLoreEntry(message, key, index, edit, user) {
+  return RollRequestChat._queued(message, async () => {
+    const flags = message.flags?.[MODULE_ID];
+    const reject = (reason) => {
+      console.warn(`${MODULE_ID} | Monster Lore: discarded ${user?.name}'s question edit on message ${message.id}: ${reason}.`);
+      return false;
+    };
+    if (flags?.summaryKey !== MONSTER_LORE_SUMMARY_KEY) return reject("not a Monster Lore card");
+    const entry = flags.rolledActors?.[key];
+    if (!entry) return reject("no such roller");
+
+    const qaAll = foundry.utils.deepClone(flags.loreQA ?? {});
+    const qa = qaAll[key] ?? [];
+    const slots = loreSlotCount(entry, flags.dc, qa);
+    // The GM may add a line past the earned count; nobody may skip ahead.
+    const limit = user?.isGM ? slots + 1 : slots;
+    if (!Number.isInteger(index) || index < 0 || index >= limit) return reject("no such question");
+
+    const line = { q: "", a: "", ...qa[index] };
+    const clip = (s) => String(s ?? "").trim().slice(0, LORE_TEXT_MAX);
+    if (user?.isGM) {
+      if (edit.question !== undefined) line.q = clip(edit.question);
+      if (edit.answer !== undefined) line.a = clip(edit.answer);
+    } else {
+      const actor = rollerActor(entry);
+      if (!actor?.testUserPermission(user, "OWNER")) return reject("not the roller's owner");
+      if (line.a) return reject("question already answered");
+      line.q = clip(edit.question);
+    }
+
+    for (let i = qa.length; i < index; i++) qa[i] = { q: "", a: "" };
+    qa[index] = line;
+    // Lines left blank at the end drop off, so a GM-added line can be removed
+    // again by clearing it.
+    while (qa.length && !qa.at(-1).q && !qa.at(-1).a) qa.pop();
+    qaAll[key] = qa;
+
+    const updatedFlags = { ...foundry.utils.deepClone(flags), loreQA: qaAll };
+    await message.update({
+      [`flags.${MODULE_ID}.loreQA.${key}`]: qa,
+      content: await RollRequestChat._rebuildCardContent(updatedFlags),
+    });
+    return true;
+  });
 }

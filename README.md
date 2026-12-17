@@ -86,6 +86,8 @@ Every request card tags its title with the check mode — `[Single Check]`, `[Mu
 
 The GM always sees the DC and pass/fail results. Players see them only if the GM enabled visibility for that request.
 
+**Revealing results later:** Right-click a request card in chat to reveal what it hid from players. **Reveal Rolls** shows the roll totals, **Reveal Pass/Fail** shows the pass/fail marks (and an opposed check's winner), and **Reveal DC** shows the DC. **Reveal All** does all three and appears when more than one of them applies. Each entry appears only while there is something for it to reveal, and only for the GM. A private card (Private GM Roll or DM Check) becomes public when you reveal anything on it, and shows only what you chose: reveal just the pass/fail marks and players see them beside hidden totals. On a PF1 card with auto-save requests, the reveal covers every request on the card, and **Reveal DC** shows the requests' DC even with **Obscure Save DCs** on (PF1's own save button is unchanged).
+
 **Result aggregate:** On multi-check and selection-check cards, an optional line below the title/DC can show the running **highest** or **average** of the roll totals, updating live as results arrive (it appears once more than one result is in). Choose *None* (default), *Average result*, or *Highest result* under **Settings → Module Settings → Multi-Check Result Aggregate**. The average is rounded to the nearest whole number, and the line follows the same visibility as the totals themselves — the GM always sees it, and players see it unless the card hides totals (obscured/blind rolls).
 
 **Rolling without a selected token:** Clicking a roll button rolls for your currently selected token. By default, when no token is selected it instead rolls for the actor set in your User Configuration; the GM can disable this under **Settings → Module Settings → Use Configured Actor When None Selected**, in which case clicking with no token selected warns you to select one. This does not affect per-target roll buttons on targeted cards, which are always tied to a specific token.
@@ -191,7 +193,7 @@ The type selects the relevant Knowledge skill — Arcana (constructs, dragons, m
 
 With a sub-options provider that knows creatures (see [api.md](api.md#sub-options)), the request also carries the creature's type and the reference monster's subtypes, so bonuses on identifying that kind of creature apply. The cards don't name the type.
 
-The card shows a live **"Questions earned"** tally (via the card-summary system): each passing check earns 1 question, +1 per full 5 by which it beats the DC, tallied across the party as results come in.
+The card shows a live **"Questions earned"** tally (via the card-summary system): each passing check earns 1 question, +1 per full 5 by which it beats the DC, tallied across the party as results come in. Below the total, each roller who earned questions gets their own line with their count and one numbered entry per question. Click an entry to write it down: a player can write the questions of characters they own, until the GM answers that question; the GM can write both questions and answers, and the **+** beside a roller adds a question past what they earned (clear an added one to remove it). Everything entered stays on the chat card as a record.
 
 #### Opposed Check
 

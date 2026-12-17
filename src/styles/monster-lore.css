@@ -160,3 +160,97 @@
   color: rgba(255, 255, 255, 0.8);
   background: rgba(255, 255, 255, 0.1);
 }
+
+/* ============================================================
+   Monster Lore chat card: questions per roller
+   ============================================================ */
+
+.arr-summary .ml-qa {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+  text-align: left;
+}
+
+.arr-summary .ml-qa-roller {
+  border-top: 1px solid rgba(192, 160, 96, 0.5);
+  padding-top: 3px;
+}
+
+.arr-summary .ml-qa-head {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.arr-summary .ml-qa-img {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 20px;
+  border: 1px solid #999;
+  border-radius: 3px;
+  object-fit: contain;
+}
+
+.arr-summary .ml-qa-name {
+  flex: 1;
+  min-width: 0;
+  font-weight: bold;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.arr-summary .ml-qa-count {
+  flex: 0 0 auto;
+  white-space: nowrap;
+}
+
+.arr-summary .ml-qa-add {
+  flex: 0 0 auto;
+  font-size: 10px;
+  opacity: 0.6;
+  cursor: pointer;
+}
+
+.arr-summary .ml-qa-add:hover {
+  opacity: 1;
+}
+
+.arr-summary .ml-qa-list {
+  margin: 2px 0 0;
+  padding-left: 22px;
+}
+
+.arr-summary .ml-qa-slot {
+  padding: 1px 3px;
+  border-radius: 2px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.arr-summary .ml-qa-slot.ml-qa-editable {
+  cursor: pointer;
+}
+
+.arr-summary .ml-qa-slot.ml-qa-editable:hover {
+  background: rgba(192, 160, 96, 0.2);
+}
+
+.arr-summary .ml-qa-empty {
+  font-style: italic;
+  opacity: 0.6;
+}
+
+.arr-summary .ml-qa-a {
+  margin-top: 1px;
+  padding-left: 6px;
+  border-left: 2px solid #c0a060;
+  font-style: italic;
+}
+
+.ml-qa-dialog textarea {
+  width: 100%;
+  resize: vertical;
+}

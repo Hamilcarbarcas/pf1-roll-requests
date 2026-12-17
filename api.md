@@ -203,6 +203,26 @@ It also closes every [embedded request](#embedded-requests) on the card, and acc
 | `onResult` | unregistered, no terminal event | unregistered, no terminal event |
 | Batching | accepts an array | one card per call |
 
+## Revealing results
+
+```js
+await game.pf1RollRequests.reveal(message);                       // everything
+await game.pf1RollRequests.reveal(message, ["results", "dc"]);    // pass/fail and DC only
+game.pf1RollRequests.revealable(message);  // { rolls, results, dc }
+```
+
+What the chat context menu's **Reveal** entries call. `reveal` lifts player-facing restrictions on the card's own request and every [embedded request](#embedded-requests) on it. `parts` is `"all"` (default) or any of:
+
+| Part | Effect |
+|---|---|
+| `"rolls"` | `rollMode` becomes `"roll"`: totals and roll details show. |
+| `"results"` | `showResults` becomes `true`: pass/fail marks, opposed winner and summaries show. |
+| `"dc"` | `showDC` becomes `true`. On an auto-save request, also overrides PF1's **Obscure Save DCs** for that request. |
+
+A whispered card is made public. Parts not being revealed are then set hidden on it (`rollMode: "publicblind"`, `showResults` and `showDC` off), so a private card that recorded `showResults: true` does not expose its results along with the totals. An embed never changes its host message's whisper. GM only.
+
+`revealable` reports which parts are still hidden from players on at least one request on the message. Targets-only embeds are skipped by both.
+
 ## Applying an existing roll
 
 ```js

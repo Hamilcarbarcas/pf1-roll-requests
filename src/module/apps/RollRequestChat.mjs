@@ -686,8 +686,8 @@ export class RollRequestChat {
       card.querySelectorAll(".arr-winner-gm-only").forEach(el =>
         el.classList.remove("arr-opposed-winner", "arr-winner-gm-only"));
       // An auto-save request shows its DC exactly when PF1's own save button on
-      // the same card does.
-      if (flags?.isSaveRequest && !RollRequestChat._saveDCVisible(message)) {
+      // the same card does, unless the GM revealed it.
+      if (flags?.isSaveRequest && !flags.dcRevealed && !RollRequestChat._saveDCVisible(message)) {
         card.querySelectorAll(".arr-dc-display").forEach(el => el.remove());
       }
     }

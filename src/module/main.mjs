@@ -11,7 +11,8 @@ import { ActionCheckConfig } from "./apps/ActionCheckConfig.mjs";
 import { BlacklistConfig } from "./apps/BlacklistConfig.mjs";
 import { RollOptionsConfig } from "./apps/RollOptionsConfig.mjs";
 import { registerQuickAction, unregisterQuickAction, getQuickActions } from "./roll-options.mjs";
-import { MONSTER_LORE_SUMMARY_KEY, monsterLoreSummary } from "./apps/MonsterLore.mjs";
+import { MONSTER_LORE_SUMMARY_KEY, monsterLoreSummary, bindLoreCard } from "./apps/MonsterLore.mjs";
+import { reveal, revealable, revealContextOptions } from "./reveal.mjs";
 import { OPPOSED_SUMMARY_KEY, opposedSummary } from "./apps/OpposedCheck.mjs";
 import { SocketHandler } from "./SocketHandler.mjs";
 import { HOUSE_RULES_SETTING, LEGACY_UNCAP_SETTING, migrateLegacySetting, spellcraftDC } from "./house-rules.mjs";
@@ -211,6 +212,7 @@ Hooks.once("ready", () => {
 Hooks.on("renderChatMessageHTML", (message, html, data) => {
   SaveAutoRequest.onRenderChatMessage(message, html);
   RollRequestChat.onRenderChatMessage(message, html, data);
+  bindLoreCard(message, html);
 });
 
 // ---- Route a save rolled from PF1's own button into the request above it ----
@@ -250,6 +252,7 @@ Hooks.on("getChatMessageContextOptions", (_chatLog, options) => {
       if (message) ApplyRollPicker.forRoll(message);
     },
   });
+  options.push(...revealContextOptions());
 });
 
 // ---- Register a scene-control button ----
@@ -638,6 +641,25 @@ Hooks.once("ready", () => {
     await msg.update(update);
     return msg;
   };
+
+  /**
+   * Reveal what a card hides from players, on the card and every request
+   * embedded on it. GM only.
+   *
+   * @param {ChatMessage|string} message
+   * @param {string|string[]} [parts="all"] - "all", or any of "rolls", "results", "dc".
+   * @returns {Promise<ChatMessage|undefined>}
+   */
+  game.pf1RollRequests.reveal = reveal;
+
+  /**
+   * Which parts are still hidden from players on at least one request on the
+   * message.
+   *
+   * @param {ChatMessage|string} message
+   * @returns {{rolls: boolean, results: boolean, dc: boolean}}
+   */
+  game.pf1RollRequests.revealable = revealable;
 
   /**
    * Replace a card's `description` slot and re-render it in place.

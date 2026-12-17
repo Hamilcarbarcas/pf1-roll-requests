@@ -4,6 +4,7 @@
 // ============================================================
 
 import { RollRequestChat } from "./apps/RollRequestChat.mjs";
+import { applyLoreEntry } from "./apps/MonsterLore.mjs";
 
 const MODULE_ID = "pf1-roll-requests";
 
@@ -22,6 +23,11 @@ export class SocketHandler {
       if (data.userId === game.user.id) RollRequestChat._resolveAmendment(data.requestId, data.ok);
       return;
     }
+    // The GM's reply to a Monster Lore question this client sent.
+    if (data.action === "loreEntryDone") {
+      if (data.userId === game.user.id && !data.ok) ui.notifications.warn(game.i18n.localize("RR.ML.QA.Rejected"));
+      return;
+    }
 
     // Only the GM processes roll results (to avoid race conditions)
     if (!game.user.isGM) return;
@@ -32,6 +38,9 @@ export class SocketHandler {
         break;
       case "amendResult":
         await SocketHandler._handleAmendResult(data);
+        break;
+      case "loreEntry":
+        await SocketHandler._handleLoreEntry(data);
         break;
       default:
         console.warn(`${MODULE_ID} | Unknown socket action: ${data.action}`);
@@ -62,5 +71,14 @@ export class SocketHandler {
     const message = game.messages.get(messageId);
     const ok = message ? await RollRequestChat.amendResult(message, slot, key, amendment) : false;
     game.socket.emit(`module.${MODULE_ID}`, { action: "amendResultDone", requestId, userId: amendment?.userId, ok });
+  }
+
+  // A player's Monster Lore question. One GM writes it, as with amendments.
+  static async _handleLoreEntry({ messageId, key, index, edit, userId }) {
+    if (!game.users.activeGM?.isSelf) return;
+    const message = game.messages.get(messageId);
+    const user = game.users.get(userId);
+    const ok = message && user ? await applyLoreEntry(message, key, index, edit ?? {}, user) : false;
+    game.socket.emit(`module.${MODULE_ID}`, { action: "loreEntryDone", userId, ok });
   }
 }
