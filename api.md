@@ -630,6 +630,28 @@ await message.setFlag("pf1-roll-requests", "excludeTargets", [token.document.uui
 
 The motivating case is a thrown splash weapon: the token taking the direct hit is a genuine target of the action, but only the creatures caught in the burst roll the Reflex save.
 
+## Declaring a check on a card
+
+The [auto-save request](README.md#auto-save-requests) finds a check in two places: a saving throw in `message.system.save`, or a skill or ability check configured on the action that posted the card. A module that posts its own PF1 action card (`type: "action"`, rendered from PF1's `attack-roll.hbs`) with no item behind it can name the check on the card instead:
+
+```js
+await ChatMessage.create({
+  type: "action",
+  content,                       // PF1's attack-roll.hbs, with the targets drawn
+  system: { targets: tokenUuids, rolls, config },
+  flags: {
+    "pf1-roll-requests": {
+      check: { type: "ability", key: "con", dc: 12 },
+    },
+  },
+});
+```
+
+- `type` is `"ability"` or `"skill"`, and `key` the system key (`"con"`, `"per"`). `dc` is a number or a formula; a formula resolves against empty roll data, since there is no actor. `name` overrides the check's title; `tags` are sub-option ids, as in `createRequest`.
+- The card then gets what a configured check gets: the request in place of PF1's target list, with each target's row, defenses, **Roll All**, and results, plus a **Con check DC 12** button for selected tokens.
+- A saving throw in `message.system.save` takes priority over a declared check.
+- Like every auto-save request, it needs **Auto-Request Saving Throws** on and targets in `message.system.targets`, and is built by the GM's client. A target may be an actor uuid when the character has no token on the canvas: its row then has no token controls or defenses panel, and only the GM or the player whose assigned character it is can roll it, as with a dialog request's linked-actor rows.
+
 ## Embedded requests
 
 A request normally *is* a card. It can instead be **embedded** — a live request placed inside a card another module owns, with neither module taking the other's card away from it.

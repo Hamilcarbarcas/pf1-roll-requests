@@ -133,6 +133,8 @@ PF1's own **Reflex DC 15** button inside each attack entry keeps working, and no
 
 Another module can leave a specific target off the generated card while keeping it in the action's target list — see [`excludeTargets`](api.md#excluding-targets-from-an-auto-save-request) in the API reference.
 
+A module that posts its own damage card with no item behind it can also name the check the card calls for, such as a forced march's Con check, and the card is converted the same way: see [declaring a check on a card](api.md#declaring-a-check-on-a-card).
+
 #### Replacing Every Target List
 
 **Settings → Module Settings → Replace All Target Lists** extends the conversion to actions that have no saving throw and no configured check — a plain attack, say. The card gets the same list PF1's own target boxes would have occupied: portraits, names, the defenses dropdown, the canvas hover and click, and **Select All**. There is nothing to roll, so there is no roll button, no **Roll All** / **Roll NPCs**, and no **Select Passed** / **Select Failed** — those partition a set of results the card will never have.

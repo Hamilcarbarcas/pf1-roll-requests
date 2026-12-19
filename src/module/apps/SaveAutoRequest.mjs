@@ -1,8 +1,9 @@
 // ============================================================
 // PF1 Roll Requests — Save Auto-Request
 // Converts PF1 action chat messages that contain a saving throw —
-// or a configured skill/ability check (see ActionCheckConfig) —
-// into embedded targeted roll requests, placed above the attack
+// or a skill/ability check, configured on the action (see
+// ActionCheckConfig) or declared on the card by the module that posted
+// it — into embedded targeted roll requests, placed above the attack
 // entries they belong to.
 //
 // PF1 renders its save button *inside every attack entry* (see the
@@ -128,8 +129,9 @@ export class SaveAutoRequest {
 
   // ----------------------------------------------------------
   // Resolve the request descriptor for a chat message, or null when
-  // there's nothing to convert. Saving throws take priority; failing
-  // that, an ActionCheckConfig skill/ability flag on the source action.
+  // there's nothing to convert. Saving throws take priority; then a check
+  // the card declares itself; then an ActionCheckConfig skill/ability flag
+  // on the source action.
   // ----------------------------------------------------------
 
   static _resolveDescriptor(message) {
@@ -147,7 +149,21 @@ export class SaveAutoRequest {
       };
     }
 
-    // Priority 2: a configured skill/ability check on the originating action.
+    // Priority 2: a check the posting module declared on the card, for a card
+    // with no item behind it (astora-mod's forced march damage, for one):
+    //   flags["pf1-roll-requests"].check = { type: "ability"|"skill", key, dc?, name?, tags? }
+    const declared = message.flags?.[MODULE_ID]?.check;
+    if (declared && (declared.type === "skill" || declared.type === "ability") && declared.key) {
+      return {
+        type: declared.type,
+        key: declared.key,
+        name: declared.name || ActionCheckConfig.checkName(declared.type, declared.key),
+        dcFormula: declared.dc ?? null,
+        tags: Array.isArray(declared.tags) ? declared.tags : [],
+      };
+    }
+
+    // Priority 3: a configured skill/ability check on the originating action.
     const actionId = message.system?.action?.id;
     const itemId = message.system?.item?.id;
     if (!actionId || !itemId) return null;
@@ -268,6 +284,13 @@ export class SaveAutoRequest {
     for (const uuid of targetUUIDs) {
       const tokenDoc = fromUuidSync(uuid);
       if (!tokenDoc) continue;
+      // An actor with no token (a card aimed at characters off the canvas, such as
+      // travelers behind one party token) gets a tokenless row, which rolls through
+      // game.actors like a dialog request's linked-actor rows.
+      if (tokenDoc.documentName === "Actor") {
+        targetedActors.push({ id: tokenDoc.id, name: tokenDoc.name, img: tokenDoc.img, isHidden: false });
+        continue;
+      }
       const actor = tokenDoc.actor;
       if (!actor) continue;
       // Use tokenDoc.id (safe hex string) as the key — full UUIDs contain dots which
