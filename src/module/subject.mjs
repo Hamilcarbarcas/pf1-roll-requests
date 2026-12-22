@@ -9,7 +9,7 @@
 const MODULE_ID = "pf1-roll-requests";
 
 /** Checks that take the distance term (§2). */
-export const SUBJECT_CHECKS = new Set(["per", "spl"]);
+export const SUBJECT_CHECKS = new Set(["perception", "spellcraft"]);
 
 /**
  * Whether a check can take a subject at all.

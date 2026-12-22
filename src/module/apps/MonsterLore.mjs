@@ -13,6 +13,7 @@
 
 import { creatureTags } from "../sub-options.mjs";
 import { RollRequestChat } from "./RollRequestChat.mjs";
+import { loadSkills, skillName } from "../skills.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -21,19 +22,19 @@ const MODULE_ID = "pf1-roll-requests";
 /** Monster types → the Knowledge skill used to identify them. */
 // `label` values are i18n keys, localized in _prepareContext at render time.
 export const MONSTER_TYPES = [
-  { key: "aberration",         label: "RR.ML.Type.aberration",         skill: "kdu" },
-  { key: "animal",             label: "RR.ML.Type.animal",             skill: "kna" },
-  { key: "construct",          label: "RR.ML.Type.construct",          skill: "kar" },
-  { key: "dragon",             label: "RR.ML.Type.dragon",             skill: "kar" },
-  { key: "fey",                label: "RR.ML.Type.fey",                skill: "kna" },
-  { key: "humanoid",           label: "RR.ML.Type.humanoid",           skill: "klo" },
-  { key: "magical-beast",      label: "RR.ML.Type.magical-beast",      skill: "kar" },
-  { key: "monstrous-humanoid", label: "RR.ML.Type.monstrous-humanoid", skill: "kna" },
-  { key: "ooze",               label: "RR.ML.Type.ooze",               skill: "kdu" },
-  { key: "outsider",           label: "RR.ML.Type.outsider",           skill: "kpl" },
-  { key: "plant",              label: "RR.ML.Type.plant",              skill: "kna" },
-  { key: "undead",             label: "RR.ML.Type.undead",             skill: "kre" },
-  { key: "vermin",             label: "RR.ML.Type.vermin",             skill: "kna" },
+  { key: "aberration",         label: "RR.ML.Type.aberration",         skill: "knowledge.dungeoneering" },
+  { key: "animal",             label: "RR.ML.Type.animal",             skill: "knowledge.nature" },
+  { key: "construct",          label: "RR.ML.Type.construct",          skill: "knowledge.arcana" },
+  { key: "dragon",             label: "RR.ML.Type.dragon",             skill: "knowledge.arcana" },
+  { key: "fey",                label: "RR.ML.Type.fey",                skill: "knowledge.nature" },
+  { key: "humanoid",           label: "RR.ML.Type.humanoid",           skill: "knowledge.local" },
+  { key: "magical-beast",      label: "RR.ML.Type.magical-beast",      skill: "knowledge.arcana" },
+  { key: "monstrous-humanoid", label: "RR.ML.Type.monstrous-humanoid", skill: "knowledge.nature" },
+  { key: "ooze",               label: "RR.ML.Type.ooze",               skill: "knowledge.dungeoneering" },
+  { key: "outsider",           label: "RR.ML.Type.outsider",           skill: "knowledge.planes" },
+  { key: "plant",              label: "RR.ML.Type.plant",              skill: "knowledge.nature" },
+  { key: "undead",             label: "RR.ML.Type.undead",             skill: "knowledge.religion" },
+  { key: "vermin",             label: "RR.ML.Type.vermin",             skill: "knowledge.nature" },
 ];
 
 /** Rarity → DC base value. `label` values are i18n keys. */
@@ -51,13 +52,6 @@ export const CR_OPTIONS = [
   ...Array.from({ length: 30 }, (_, i) => ({ value: i + 1, label: String(i + 1) })),
 ];
 
-/** Resolve a PF1 skill key (e.g. "kna") to its localized display name. */
-export function skillLabel(skillKey) {
-  const label = pf1.config.skills?.[skillKey];
-  if (!label) return skillKey;
-  return typeof label === "string" ? label : game.i18n.localize(label);
-}
-
 /**
  * Map a PF1 creature-type key (camelCase, e.g. "magicalBeast") to the
  * kebab-case key used by MONSTER_TYPES (e.g. "magical-beast"). Returns null
@@ -67,34 +61,6 @@ export function pf1TypeToKey(pf1Key) {
   if (!pf1Key) return null;
   const kebab = pf1Key.replace(/([a-z])([A-Z])/g, "$1-$2").toLowerCase();
   return MONSTER_TYPES.some(t => t.key === kebab) ? kebab : null;
-}
-
-/**
- * PF1 size keys in index order (matches pf1.config.sizeChart and the numeric
- * `system.traits.size.value`). Used to resolve a numeric size index to its key.
- */
-const PF1_SIZE_KEYS = ["fine", "dim", "tiny", "sm", "med", "lg", "huge", "grg", "col"];
-
-/**
- * Resolve PF1's `system.traits.size` to a short size key (e.g. "med", "lg").
- * In PF1 v11 this is an object: `.base` is the natural-size string key and
- * `.value` is a numeric index of the *current* (possibly buff-modified) size.
- * We prefer `.base` so it reflects the creature's natural size, not a
- * temporary Enlarge/Reduce. Falls back to the numeric index, then to a legacy
- * plain string. Returns null if unreadable.
- * @param {object|string|number|null} size
- * @returns {string|null}
- */
-function resolveSizeKey(size) {
-  if (size == null) return null;
-  if (typeof size === "string") return size;            // legacy plain key
-  if (typeof size === "number") return PF1_SIZE_KEYS[size] ?? null;
-  if (typeof size === "object") {
-    if (typeof size.base === "string" && size.base) return size.base;
-    if (typeof size.value === "number") return PF1_SIZE_KEYS[size.value] ?? null;
-    if (typeof size.value === "string" && size.value) return size.value;
-  }
-  return null;
 }
 
 /**
@@ -112,7 +78,8 @@ export function readMonsterStats(actor) {
   const primary = types && typeof types[Symbol.iterator] === "function" ? [...types][0] : null;
   typeKey = pf1TypeToKey(primary);
 
-  const size = resolveSizeKey(actor?.system?.traits?.size);
+  // The natural size, not one changed by Enlarge or Reduce.
+  const size = actor?.system?.traits?.size?.base ?? null;
   return { cr, typeKey, size };
 }
 
@@ -200,7 +167,7 @@ export class MonsterLore extends HandlebarsApplicationMixin(ApplicationV2) {
   }
 
   _skillName(skillKey) {
-    return skillLabel(skillKey);
+    return skillName(skillKey);
   }
 
   /** DC = rarity base + CR (fractional CRs count as 1). */
@@ -213,6 +180,7 @@ export class MonsterLore extends HandlebarsApplicationMixin(ApplicationV2) {
   // ---- Context ----
 
   async _prepareContext(options) {
+    await loadSkills();
     const context = await super._prepareContext(options);
     const type = this._selectedType();
     context.types = MONSTER_TYPES.map(t => ({ ...t, label: game.i18n.localize(t.label), selected: t.key === this.monsterType }));
@@ -346,7 +314,7 @@ export class MonsterLore extends HandlebarsApplicationMixin(ApplicationV2) {
       return;
     }
     if (!MonsterLore._instance) MonsterLore._instance = new MonsterLore();
-    MonsterLore._instance.render(true);
+    MonsterLore._instance.render({ force: true });
   }
 }
 
@@ -433,12 +401,11 @@ function rollerActor(entry) {
  * edit them. Called from renderChatMessageHTML after the card's own binding.
  *
  * @param {ChatMessage} message
- * @param {HTMLElement|jQuery} html
+ * @param {HTMLElement} root
  */
-export function bindLoreCard(message, html) {
+export function bindLoreCard(message, root) {
   const flags = message.flags?.[MODULE_ID];
   if (flags?.summaryKey !== MONSTER_LORE_SUMMARY_KEY) return;
-  const root = html instanceof HTMLElement ? html : html?.[0];
   for (const roller of root?.querySelectorAll?.(".ml-qa-roller") ?? []) {
     const key = roller.dataset.key;
     const entry = flags.rolledActors?.[key];

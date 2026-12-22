@@ -61,7 +61,7 @@ a console warning. `game.pf1RollRequests.unregisterSubOptions(id)` removes one.
 `selectedRequest` and every stored request gain one field:
 
 ```js
-{ type: "skill", key: "acr", name: "Acrobatics", tags: ["jump"] }
+{ type: "skill", key: "acrobatics", name: "Acrobatics", tags: ["jump"] }
 ```
 
 - Absent or `[]` = a plain check.
@@ -173,9 +173,9 @@ Sense Motive) can come later through the same `tags` field.
 ## §10 Spellcasting checks (2026-10-23)
 
 A `spellcasting` request type, keys `concentration` / `cl` (`src/module/spellcasting.mjs`),
-takes sub-options like skills do (single pick). Rolling it asks for a spellbook when the
-roller has more than one in use (DialogV2, one button per book, last pick preselected).
-Feasibility uses the best book; notes use the last book. Providers gained an optional
+takes sub-options like skills do (single pick). Rolling it asks for a spellcasting profile when the
+roller has more than one (DialogV2, one button per profile, last pick preselected).
+Feasibility uses the best profile; notes come with the roll. Providers gained an optional
 `notes(type, key, roll)`, since a request roll's own card is never posted and notes that
 ride the roll would otherwise be lost.
 

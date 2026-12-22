@@ -7,18 +7,22 @@ import { RollRequestChat } from "./apps/RollRequestChat.mjs";
 import { ApplyRoll } from "./apps/ApplyRoll.mjs";
 import { ApplyRollPicker } from "./apps/ApplyRollPicker.mjs";
 import { SaveAutoRequest } from "./apps/SaveAutoRequest.mjs";
-import { ActionCheckConfig } from "./apps/ActionCheckConfig.mjs";
+import { registerActionCheckSection } from "./apps/ActionCheckConfig.mjs";
 import { BlacklistConfig } from "./apps/BlacklistConfig.mjs";
 import { RollOptionsConfig } from "./apps/RollOptionsConfig.mjs";
+import { RequestDefaultsConfig } from "./apps/RequestDefaultsConfig.mjs";
+import { registerDefaultsSetting } from "./request-defaults.mjs";
 import { registerQuickAction, unregisterQuickAction, getQuickActions } from "./roll-options.mjs";
 import { MONSTER_LORE_SUMMARY_KEY, monsterLoreSummary, bindLoreCard } from "./apps/MonsterLore.mjs";
 import { reveal, revealable, revealContextOptions } from "./reveal.mjs";
 import { OPPOSED_SUMMARY_KEY, opposedSummary } from "./apps/OpposedCheck.mjs";
 import { SocketHandler } from "./SocketHandler.mjs";
-import { HOUSE_RULES_SETTING, LEGACY_UNCAP_SETTING, migrateLegacySetting, spellcraftDC } from "./house-rules.mjs";
+import { HOUSE_RULES_SETTING, spellcraftDC } from "./house-rules.mjs";
 import { normalizeSubject, takesSubject } from "./subject.mjs";
 import { normalizeTags, publicApi as subOptionsApi, registerSubOptions, unregisterSubOptions } from "./sub-options.mjs";
 import { SPELLCASTING_KEYS, spellcastingName } from "./spellcasting.mjs";
+import { abilityOptions, isKnownSkill, loadSkills, saveOptions, skillName } from "./skills.mjs";
+import { CHECKS_MIGRATED_SETTING, migrateActionChecks, migrateWorldOnce } from "./migrate-checks.mjs";
 
 const MODULE_ID = "pf1-roll-requests";
 
@@ -50,6 +54,11 @@ Hooks.once("init", () => {
 
   // The DC to identify a spell as it is cast, House Rules applied (SUBJECT-SPEC §8.1).
   game.pf1RollRequests.spellcraftDC = spellcraftDC;
+
+  // Move checks stored by a v13 version onto their actions; packs on request.
+  game.pf1RollRequests.migrateActionChecks = migrateActionChecks;
+
+  registerActionCheckSection();
 
   // Setting to auto-convert PF1 attack messages with saves into roll-request cards
   game.settings.register(MODULE_ID, "auto-save-request", {
@@ -119,9 +128,8 @@ Hooks.once("init", () => {
     default: false,
   });
 
-  // Replaced by House Rules. Kept registered, hidden, so a stored value can be
-  // carried across at ready; drop it a release later.
-  game.settings.register(MODULE_ID, LEGACY_UNCAP_SETTING, {
+  // Set once this world's stored action checks have been moved (migrate-checks.mjs).
+  game.settings.register(MODULE_ID, CHECKS_MIGRATED_SETTING, {
     scope: "world",
     config: false,
     type: Boolean,
@@ -194,12 +202,23 @@ Hooks.once("init", () => {
     type: RollOptionsConfig,
     restricted: true,
   });
+
+  registerDefaultsSetting();
+  game.settings.registerMenu(MODULE_ID, "request-defaults-menu", {
+    name: "RR.Menu.RequestDefaults.Name",
+    label: "RR.Menu.RequestDefaults.Label",
+    hint: "RR.Menu.RequestDefaults.Hint",
+    icon: "fa-solid fa-wand-magic-sparkles",
+    type: RequestDefaultsConfig,
+    restricted: true,
+  });
 });
 
 Hooks.once("ready", () => {
   console.log(`${MODULE_ID} | Ready`);
   SocketHandler.register();
-  migrateLegacySetting();
+  loadSkills();
+  migrateWorldOnce().catch((err) => console.error(`${MODULE_ID} | Could not move the stored action checks:`, err));
 
   // Register the Monster Lore card summary (live "Questions earned" tally).
   RollRequestChat.registerSummary(MONSTER_LORE_SUMMARY_KEY, monsterLoreSummary);
@@ -209,9 +228,9 @@ Hooks.once("ready", () => {
 });
 
 // ---- Render interactive elements on chat cards ----
-Hooks.on("renderChatMessageHTML", (message, html, data) => {
+Hooks.on("renderChatMessageHTML", (message, html) => {
   SaveAutoRequest.onRenderChatMessage(message, html);
-  RollRequestChat.onRenderChatMessage(message, html, data);
+  RollRequestChat.onRenderChatMessage(message, html);
   bindLoreCard(message, html);
 });
 
@@ -229,25 +248,20 @@ Hooks.on("createChatMessage", (message) => {
     .catch((err) => console.error(`${MODULE_ID} | Could not prompt a roll request:`, err));
 });
 
-// ---- Inject skill/ability check options into the item-action sheet ----
-Hooks.on("renderItemActionSheet", (app, html) => {
-  ActionCheckConfig.onRenderActionSheet(app, html);
-});
-
 // ---- Apply an existing roll to a request, from the roll's own context menu ----
 // The push direction of Apply Roll: right-click the check a player already made
 // rather than hunting for it from the card. GM-only, and only offered where the
 // roll actually fits an open request.
 Hooks.on("getChatMessageContextOptions", (_chatLog, options) => {
   options.push({
-    name: "RR.Apply.ContextMenu",
+    label: "RR.Apply.ContextMenu",
     icon: '<i class="fas fa-arrow-right-to-bracket"></i>',
-    condition: (li) => {
+    visible: (li) => {
       if (!game.user.isGM) return false;
       const message = game.messages.get(li?.dataset?.messageId);
       return !!message && ApplyRoll.requestsFor(message).length > 0;
     },
-    callback: (li) => {
+    onClick: (_event, li) => {
       const message = game.messages.get(li?.dataset?.messageId);
       if (message) ApplyRollPicker.forRoll(message);
     },
@@ -260,17 +274,16 @@ Hooks.on("getSceneControlButtons", (controls) => {
   if (!game.user.isGM) return;
   if (!game.settings.get(MODULE_ID, "show-button")) return;
 
-  const tokenControls = controls.tokens ?? controls.find?.(c => c.name === "token");
-  if (tokenControls) {
-    tokenControls.tools["pf1-roll-request"] = {
-      name: "pf1-roll-request",
-      title: game.i18n.localize("RR.Common.RequestRoll"),
-      icon: "fas fa-dice-d20",
-      button: true,
-      toggle: false,
-      onClick: () => new RollRequestDialog().render(true),
-    };
-  }
+  const tools = controls.tokens?.tools;
+  if (!tools) return;
+  tools["pf1-roll-request"] = {
+    name: "pf1-roll-request",
+    title: "RR.Common.RequestRoll",
+    icon: "fas fa-dice-d20",
+    order: Object.keys(tools).length,
+    button: true,
+    onChange: () => RollRequestDialog.open(),
+  };
 });
 
 // ============================================================
@@ -282,22 +295,36 @@ Hooks.on("getSceneControlButtons", (controls) => {
 // ============================================================
 
 /**
- * The display name of a check, from PF1's own tables. A "dice" request is named
- * by its formula, which is the only thing there is to call it.
+ * The display name of a check, from PF1's own data. A "dice" request is named by
+ * its formula, which is the only thing there is to call it.
  *
  * @param {{type: string, key: string}} check
+ * @param {Actor} [actor] - Names a skill only this actor has.
  * @returns {string}
  */
-function resolveCheckName({ type, key }) {
+function resolveCheckName({ type, key }, actor = null) {
   if (type === "spellcasting") return spellcastingName(key);
-  const table = type === "ability" ? pf1.config.abilities
-    : type === "save" ? pf1.config.savingThrows
-      : type === "skill" ? pf1.config.skills
-        : null;
-  if (!table) return key;
-  const label = table[key];
-  if (!label) return key;
-  return typeof label === "string" ? label : game.i18n.localize(label);
+  if (type === "skill") return skillName(key, actor);
+  if (type === "ability") return abilityOptions()[key] ?? key;
+  if (type === "save") return saveOptions()[key] ?? key;
+  return key;
+}
+
+/** The actor behind a targeted row: a token's own, or a world actor's. */
+function actorOfEntry(entry) {
+  const token = entry.tokenUUID ? fromUuidSync(entry.tokenUUID) : null;
+  return token?.actor ?? game.actors.get(entry.id) ?? null;
+}
+
+/**
+ * The first skill id a request names that nobody could roll: in no skill pack
+ * this world uses, and on no target's own sheet. Null when they are all good.
+ */
+function unknownSkill(check, targetedActors) {
+  const known = (id, actors) => isKnownSkill(id) || actors.some((actor) => actor?.skills?.has(id));
+  const isSkill = (c) => c?.type === "skill" && c.key;
+  if (isSkill(check) && !known(check.key, targetedActors.map(actorOfEntry))) return check.key;
+  return targetedActors.find((t) => isSkill(t.check) && !known(t.check.key, [actorOfEntry(t)]))?.check.key ?? null;
 }
 
 /**
@@ -319,7 +346,7 @@ function resolveTargetedActors(targetedActors) {
     entry.isHidden ??= tokenDoc.hidden ?? false;
     // A per-target check override needs a display name like the card's own
     // request does; resolve it here so callers may pass { type, key } alone.
-    if (entry.check && !entry.check.name) entry.check.name = resolveCheckName(entry.check);
+    if (entry.check && !entry.check.name) entry.check.name = resolveCheckName(entry.check, tokenDoc.actor);
     if (entry.check) entry.check.tags = normalizeTags(entry.check.tags);
     // A row's own subject (SUBJECT-SPEC §3.1), stored in the one shape.
     if (Object.hasOwn(entry, "subject")) entry.subject = normalizeSubject(entry.subject);
@@ -411,12 +438,28 @@ async function buildRequestData(options, { embedded = false } = {}) {
     }
   }
 
+  const mode = options.mode ?? "multi";
+  const targetedActors = options.targetedActors ?? [];
+  if (mode === "targeted" && targetedActors.length === 0) {
+    ui.notifications.error(game.i18n.localize("RR.Notif.TargetedNeedsActors"));
+    return null;
+  }
+
+  // Names and ids both come from the skill cache.
+  await loadSkills();
+  if (mode === "targeted") resolveTargetedActors(targetedActors);
+  const badSkill = unknownSkill({ type, key }, targetedActors);
+  if (badSkill) {
+    ui.notifications.error(game.i18n.format("RR.Notif.UnknownSkill", { key: badSkill }));
+    return null;
+  }
+
   // Resolve display name if not provided
-  let name = options.name || resolveCheckName({ type, key });
+  const onlyActor = targetedActors.length ? actorOfEntry(targetedActors[0]) : null;
+  let name = options.name || resolveCheckName({ type, key }, onlyActor);
   // A selection request may carry no key at all, leaving nothing to name it by.
   if (!name && selectFromTable) name = options.flavor || game.i18n.localize("RR.Select.Title");
 
-  const mode = options.mode ?? "multi";
   // A mapped result has no numeric pass/fail, so a DC would be meaningless —
   // and nulling it also drops the pass/fail icons and the feasibility gate.
   const dc = resultTable ? null : (options.dc ?? null);
@@ -444,13 +487,6 @@ async function buildRequestData(options, { embedded = false } = {}) {
   const includeAid = (type === "dice" || type === "save" || type === "spellcasting" || selectFromTable)
     ? false
     : (options.includeAid ?? true);
-  const targetedActors = options.targetedActors ?? [];
-
-  if (mode === "targeted" && targetedActors.length === 0) {
-    ui.notifications.error(game.i18n.localize("RR.Notif.TargetedNeedsActors"));
-    return null;
-  }
-  if (mode === "targeted") resolveTargetedActors(targetedActors);
 
   // An opposed contest is exactly two sides measured against each other, so a
   // DC would be a second, unrelated verdict printed beside the winner.
@@ -548,7 +584,7 @@ Hooks.once("ready", () => {
       ui.notifications.warn(game.i18n.localize("RR.Notif.GMOnly"));
       return;
     }
-    new RollRequestDialog().render(true);
+    RollRequestDialog.open();
   };
 
   /**
@@ -700,7 +736,8 @@ Hooks.once("ready", () => {
    * @param {object} options
    * @param {string} options.type        - "ability", "save", "skill", "spellcasting", or "dice". Optional when
    *   `selectFromTable` is set (nothing is rolled), where it defaults to "dice".
-   * @param {string} options.key         - The key for the check (e.g. "str", "ref", "per"). For
+   * @param {string} options.key         - The key for the check (e.g. "str", "ref", "perception",
+   *   "knowledge.arcana"). An unknown skill is refused with an error. For
    *   type "dice" this is a roll formula — any valid one, not just a bare die ("2d6+2", "2d4-2").
    *   Validated at request time so a bad formula fails here rather than on a player's click.
    *   Optional (and unused) when `selectFromTable` is set.
@@ -796,7 +833,7 @@ Hooks.once("ready", () => {
    *
    * @example
    * // Request a Perception skill check, DC 15, public roll with results hidden
-   * game.pf1RollRequests.createRequest({ type: "skill", key: "per", dc: 15 });
+   * game.pf1RollRequests.createRequest({ type: "skill", key: "perception", dc: 15 });
    *
    * @example
    * // Request a Fortitude save, DC 18, showing DC and results to players
@@ -805,7 +842,7 @@ Hooks.once("ready", () => {
    * @example
    * // Single-check with awaitResult — waits for the player to roll, then gets the result
    * const result = await game.pf1RollRequests.createRequest({
-   *   type: "skill", key: "dip", dc: 20, mode: "single", awaitResult: true,
+   *   type: "skill", key: "diplomacy", dc: 20, mode: "single", awaitResult: true,
    * });
    * if (result) console.log(`${result.actorName} rolled ${result.total} — ${result.passed ? "passed" : "failed"}`);
    *
@@ -950,15 +987,14 @@ Hooks.once("ready", () => {
     data.controls = options.controls ?? true;
     data.mount = (typeof options.mount === "string" && options.mount) ? options.mount : null;
 
-    // Flags deep-merge, so replacing a slot has to clear the old one first or
-    // its results would survive underneath the new request.
     if (msg.flags?.[MODULE_ID]?.embeds?.[slot]) {
       console.warn(`${MODULE_ID} | Embed slot '${slot}' already exists on message ${msg.id} — replacing it.`);
       RollRequestChat.cancelResultCallback(msg.id, null, null, slot);
-      await msg.update({ [`flags.${MODULE_ID}.embeds.-=${slot}`]: null });
     }
 
-    await msg.update({ [`flags.${MODULE_ID}.embeds.${slot}`]: data });
+    // Flags deep-merge, so the slot is replaced whole: an old request's results
+    // would otherwise survive underneath the new one.
+    await msg.update({ [`flags.${MODULE_ID}.embeds.${slot}`]: _replace(data) });
 
     if (typeof options.onResult === "function") {
       RollRequestChat.registerResultCallback(msg.id, options.onResult, slot);
@@ -1091,7 +1127,7 @@ Hooks.once("ready", () => {
 
     await msg.update(lock
       ? { [`flags.${MODULE_ID}.embeds.${slot}.locked`]: true }
-      : { [`flags.${MODULE_ID}.embeds.-=${slot}`]: null });
+      : { [`flags.${MODULE_ID}.embeds.${slot}`]: _del });
     return msg;
   };
 

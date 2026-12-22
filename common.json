@@ -1,0 +1,6 @@
+{
+  "dest": "src/common",
+  "files": [
+    "sheet/inject.mjs"
+  ]
+}

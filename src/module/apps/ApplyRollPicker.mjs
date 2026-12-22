@@ -173,7 +173,7 @@ export class ApplyRollPicker extends HandlebarsApplicationMixin(ApplicationV2) {
       return null;
     }
     const app = new ApplyRollPicker({ pick: "rolls", message, slot, rows });
-    app.render(true);
+    app.render({ force: true });
     return app;
   }
 
@@ -192,7 +192,7 @@ export class ApplyRollPicker extends HandlebarsApplicationMixin(ApplicationV2) {
       return null;
     }
     const app = new ApplyRollPicker({ pick: "requests", sourceMessage, rows });
-    app.render(true);
+    app.render({ force: true });
     return app;
   }
 

@@ -6,8 +6,8 @@ A Foundry VTT module for the PF1e system that lets the GM request rolls from pla
 
 ## Requirements
 
-- Foundry VTT v13
-- PF1e system v11.10
+- Foundry VTT v14
+- PF1e system v12.0 or later
 
 ## Features
 
@@ -96,7 +96,7 @@ The GM always sees the DC and pass/fail results. Players see them only if the GM
 
 #### Apply Roll
 
-For when the roll already happened — a player rolled Perception on their sheet before the request went up, or an NPC's save was rolled by hand. **Apply Roll** records that existing chat roll on the request as though it had been rolled there: same total, same formula, same expandable dice breakdown, with the request's own effect notes filled in. GM-only, in both directions.
+For when the roll already happened — a player rolled Perception on their sheet before the request went up, or an NPC's save was rolled by hand. **Apply Roll** records that existing chat roll on the request as though it had been rolled there: same total, same formula, same expandable dice breakdown, same effect notes. GM-only, in both directions.
 
 There are two ways in:
 
@@ -143,7 +143,7 @@ Off by default, and it requires **Auto-Request Saving Throws** to be on. Only li
 
 #### Skill & Ability Check Actions
 
-The same auto-request pipeline can be driven by a **skill check** or **ability check** instead of a saving throw. On any item action's **Saving Throw** tab, the **Type** dropdown now includes **Skill Check** and **Ability Check** alongside Fortitude / Reflex / Will:
+The same auto-request pipeline can be driven by a **skill check** or **ability check** instead of a saving throw. On any item action's sheet, on the **Details** tab under **Saving Throw**, the **Type** dropdown now includes **Skill Check** and **Ability Check** alongside Fortitude / Reflex / Will:
 
 - Selecting **Skill Check** reveals a skill picker and a DC field.
 - Selecting **Ability Check** reveals an ability picker and a DC field.
@@ -162,7 +162,7 @@ From a player's perspective the card is indistinguishable from a saving throw �
 - With **[PF1 Manual Rolls](https://github.com/Hamilcarbarcas/pf1-manual-rolls)** on, **Roll All** and **Roll NPCs** ask for every target's dice in one prompt, one row per token, before rolling any of them.
 - **Select All / Select Passed / Select Failed** — canvas token-selection shortcuts that select the relevant tokens based on current results, ready for any button that applies to selected tokens. Shown on every targeted card with more than one target; a card without a DC has only **Select All**.
 - Hovering a target's portrait or name highlights that token on the canvas, the same way PF1's own target boxes do. Clicking the portrait selects it.
-- Clicking a target's **row** expands a collapsible dropdown. Before a roll it shows that creature's defenses; after a roll it shows the roll breakdown on top with the defenses below. Defenses include AC / touch / FF AC, CMD / flat-footed CMD, all three saving throws, plus spell resistance, damage reduction, energy resistance, active conditions, and any AC / CMD / save notes. The stats are labelled with the same icons PF1 uses in its target boxes — shield for AC, pointing hand for touch, shoe-prints for flat-footed, and PF1's own heart / arrow / brain for Fortitude / Reflex / Will. The two CMD stats take a leading fist to mark them out from AC, keeping PF1's shield and shoe-prints as their second glyph. Hover any of them for the full name. Each stat's glyph and value is coloured — red for AC, CMD and Fortitude, blue for touch AC and Will, green for flat-footed AC, flat-footed CMD and Reflex — with the AC row darkest and the saves row lightest, so a colour names the defense and its depth names the row.
+- Clicking a target's **row** expands a collapsible dropdown. Before a roll it shows that creature's defenses; after a roll it shows the roll breakdown on top with the defenses below. Defenses include AC / touch / FF AC, CMD / flat-footed CMD, all three saving throws, plus spell resistance, damage reduction, energy resistance, immunities, vulnerabilities, active conditions, and any AC / CMD / save notes. The stats are labelled with the same icons PF1 uses in its target boxes — shield for AC, pointing hand for touch, shoe-prints for flat-footed, and PF1's own heart / arrow / brain for Fortitude / Reflex / Will. The two CMD stats take a leading fist to mark them out from AC, keeping PF1's shield and shoe-prints as their second glyph. Hover any of them for the full name. Each stat's glyph and value is coloured — red for AC, CMD and Fortitude, blue for touch AC and Will, green for flat-footed AC, flat-footed CMD and Reflex — with the AC row darkest and the saves row lightest, so a colour names the defense and its depth names the row.
 - With **[PF1 Combat Maneuvers](https://github.com/Hamilcarbarcas/pf1-combat-maneuvers)** installed, the **CMD row becomes expandable** whenever a maneuver's CMD differs from the creature's general CMD. It starts collapsed and looks exactly as it does without the module, so nothing changes until you open it. Expanding lists one row per deviating maneuver — the maneuver's own icon in place of the CMD shield, with the maneuver-specific CMD and flat-footed CMD beside it. Hovering either names both the maneuver and the defense — "Trip CMD", "Trip Flat-Footed CMD" — since the icon already says which maneuver the row is. Maneuvers that match the baseline are left out; they would only restate the number already above them. Without the module the row is an ordinary one, unchanged.
 - Clicking one of the **three saving throws** rolls it for that token straight away, posting PF1's normal save card. NPCs roll through without the dialog; a player-owned actor gets PF1's roll dialog so situational bonuses can be added. Hold **Shift** to invert that either way. Only actors you own are clickable, since PF1 refuses the roll otherwise. The roll uses your current roll mode, so set that first if an NPC's save shouldn't be public.
 - The dropdown's **Defenses** heading posts PF1's own defenses card to chat, whispered to you — the same card PF1's target boxes produce when you click a target's AC. It appears as a link only for actors you own, since PF1 refuses the card otherwise.
@@ -230,6 +230,15 @@ Under **Settings → Module Settings → Configure Roll Options** you can show o
 - **Whole categories** — Ability Checks, Saving Throws, Skill Checks, Dice, and Quick Actions.
 - **Individual Quick Actions** — toggle each entry on or off (applies only while the Quick Actions category is shown).
 
+#### Request Defaults
+
+Under **Settings → Module Settings → Configure Request Defaults** the GM sets what a request starts with for any check. Picking that check in the Roll Request dialog fills those fields in: check mode, DC and whether it is shown, roll mode, flavor text, Aid Another and its requirement, and un-passable checks.
+
+- **Per check and per use.** Each check in the list opens to its uses, when a module supplies [sub-options](api.md#sub-options). A use's settings are laid over its check's: set Perception to Private GM Roll and Perception (Search) to DC 15, and picking Search fills in both. Saves have defaults per save only, since a save can be against several things at once.
+- **PF1's base DC.** A use PF1 gives a fixed DC, such as a Fly check after a collision (DC 25), starts from it. Where PF1's DC is a formula with inputs, such as casting defensively (15 + twice the spell level), the DC stays blank and the dialog shows the formula under the DC field.
+- **Only what you set.** Tick **Set** beside a field to give it a value for that entry. Unticked fields show what the entry inherits, and from where. A dot in the list marks an entry with defaults; a faint dot marks a check whose uses have some.
+- **Everything stays editable.** Fields a default filled in have a dashed outline in the dialog. Picking another check puts them back to your own values, unless the new check sets them too. A field you change by hand stays as you set it. Quick Actions keep their own settings.
+
 ### House Rules
 
 One setting, **Settings → Module Settings → House Rules**, off by default, turns on every non-RAW rule in the module:
@@ -239,7 +248,7 @@ One setting, **Settings → Module Settings → House Rules**, off by default, t
 | Aid Another | +2 | +2, and +1 more per 5 over 10 |
 | Identify a spell being cast (Spellcraft) | DC 15 + spell level | +5 for each of the verbal and somatic components the spell lacks |
 
-This replaces the old **Uncap Aid Another** setting; a world that had it on starts with House Rules on.
+This replaces the old **Uncap Aid Another** setting.
 
 ### Custom Formulas & Result Tables
 

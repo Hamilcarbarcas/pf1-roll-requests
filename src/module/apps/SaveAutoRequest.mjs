@@ -22,7 +22,7 @@
 // ============================================================
 
 import { RollRequestChat } from "./RollRequestChat.mjs";
-import { ActionCheckConfig } from "./ActionCheckConfig.mjs";
+import { actionCheck, checkName } from "./ActionCheckConfig.mjs";
 import { ApplyRoll } from "./ApplyRoll.mjs";
 import { displayName, messageTags } from "../sub-options.mjs";
 
@@ -30,6 +30,13 @@ const MODULE_ID = "pf1-roll-requests";
 
 /** Embed slots this feature owns, numbered by attack entry: `save-0`, `save-1`, … */
 const SLOT_PREFIX = "save-";
+
+/**
+ * PF1's attack card inside a message. The second class is the one cards made on
+ * PF1 v11 carry. PF1 also puts "pf1 item-card" on the message element itself, so
+ * the match has to be a child of the content.
+ */
+const CARD = ".message-content > .pf1:is(.item-card, .chat-card)";
 
 /**
  * How long a save button's click stays a live destination for the roll it
@@ -58,7 +65,7 @@ export class SaveAutoRequest {
   // renderChatMessageHTML hook entry point
   // ----------------------------------------------------------
 
-  static onRenderChatMessage(message, html) {
+  static onRenderChatMessage(message, root) {
     if (!game.settings.get(MODULE_ID, "auto-save-request")) return;
 
     const flags = message.flags?.[MODULE_ID];
@@ -67,8 +74,6 @@ export class SaveAutoRequest {
     // its widget is already in the stored content and RollRequestChat draws it.
     if (flags?.request) return;
 
-    const root = html instanceof HTMLElement ? html : html?.[0];
-    if (!root) return;
 
     // Already converted — every render just places the widgets again.
     if (SaveAutoRequest._slotsOn(message).length) {
@@ -91,7 +96,7 @@ export class SaveAutoRequest {
       // for it — same rows, defenses and token controls, no roll button.
       if (!game.settings.get(MODULE_ID, "target-list-always")) return;
       // Only replace a list PF1 actually drew.
-      if (!root.querySelector?.(".attack-targets")) return;
+      if (!root.querySelector(".attack-targets")) return;
       descriptor = { type: "none", key: "", name: game.i18n.localize("RR.Card.TargetsTitle") };
     }
 
@@ -138,7 +143,7 @@ export class SaveAutoRequest {
     // Priority 1: a system saving throw.
     const saveType = message.system?.save?.type;
     if (saveType) {
-      const rawLabel = pf1?.config?.savingThrows?.[saveType] ?? saveType;
+      const rawLabel = pf1.config.savingThrows[saveType]?.label ?? saveType;
       const saveName = game.i18n.format("RR.SaveName", { name: game.i18n.localize(rawLabel) });
       return {
         type: "save",
@@ -157,7 +162,7 @@ export class SaveAutoRequest {
       return {
         type: declared.type,
         key: declared.key,
-        name: declared.name || ActionCheckConfig.checkName(declared.type, declared.key),
+        name: declared.name || checkName(declared.type, declared.key),
         dcFormula: declared.dc ?? null,
         tags: Array.isArray(declared.tags) ? declared.tags : [],
       };
@@ -178,13 +183,13 @@ export class SaveAutoRequest {
     }
     if (!item) return null;
 
-    const cfg = item.getFlag(MODULE_ID, "checks")?.[actionId];
-    if (!cfg || (cfg.type !== "skill" && cfg.type !== "ability")) return null;
+    const cfg = actionCheck(item.actions?.get(actionId));
+    if (!cfg) return null;
 
     return {
       type: cfg.type,
       key: cfg.key,
-      name: ActionCheckConfig.checkName(cfg.type, cfg.key),
+      name: checkName(cfg.type, cfg.key),
       dcFormula: cfg.dc ?? null,
       item,
       actor,
@@ -217,19 +222,8 @@ export class SaveAutoRequest {
       rollData = {};
     }
 
-    const RollCls = pf1?.dice?.RollPF ?? globalThis.RollPF;
-    try {
-      if (RollCls?.safeRollSync) {
-        const total = RollCls.safeRollSync(str, rollData)?.total;
-        return Number.isFinite(total) ? total : null;
-      }
-      // Fallback: a plain synchronous roll.
-      const roll = new Roll(str, rollData);
-      roll.evaluateSync();
-      return Number.isFinite(roll.total) ? roll.total : null;
-    } catch {
-      return null;
-    }
+    const total = pf1.dice.RollPF.safeRollSync(str, rollData)?.total;
+    return Number.isFinite(total) ? total : null;
   }
 
   // ----------------------------------------------------------
@@ -245,7 +239,7 @@ export class SaveAutoRequest {
    * @returns {HTMLElement[]} The entries, each the element its request sits above.
    */
   static _saveBlocks(root) {
-    const card = root.querySelector?.(".pf1.chat-card");
+    const card = root.querySelector(CARD);
     if (!card) return [];
     return Array.from(card.querySelectorAll(":scope > .chat-attack"))
       .filter((el) => el.querySelector('button[data-action="save"]'));
@@ -318,7 +312,7 @@ export class SaveAutoRequest {
     // to read a hit against, and a save-only entry has no hit to read. A bare
     // target list keys off the card's first attack entry instead, having no
     // save button to hang a request on.
-    const lead = blocks[0] ?? root.querySelector(".pf1.chat-card > .chat-attack");
+    const lead = blocks[0] ?? root.querySelector(`${CARD} > .chat-attack`);
     const leadRollsAttack = !!lead?.querySelector(".attack-flavor");
 
     const embeds = {};
@@ -383,7 +377,7 @@ export class SaveAutoRequest {
   // ----------------------------------------------------------
 
   static async _placeEmbeds(message, root) {
-    const card = root.querySelector?.(".pf1.chat-card");
+    const card = root.querySelector(CARD);
     if (!card) return;
 
     const slots = SaveAutoRequest._slotsOn(message);
@@ -533,9 +527,7 @@ export class SaveAutoRequest {
       : displayName(state.request);
 
     const group = document.createElement("div");
-    group.className = "card-buttons flexcol arr-check-buttons";
-    const inner = document.createElement("div");
-    inner.className = "card-button-group flexcol";
+    group.className = "flexcol card-buttons arr-check-buttons";
     const btn = document.createElement("button");
     btn.type = "button";
     btn.className = "rr-check-button";
@@ -546,8 +538,7 @@ export class SaveAutoRequest {
     btn.textContent = label;
     btn.addEventListener("click", (ev) => RollRequestChat._onCheckButton(ev));
 
-    inner.appendChild(btn);
-    group.appendChild(inner);
+    group.appendChild(btn);
     card.appendChild(group);
   }
 }

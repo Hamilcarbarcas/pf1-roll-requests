@@ -9,9 +9,6 @@ const MODULE_ID = "pf1-roll-requests";
 
 export const HOUSE_RULES_SETTING = "house-rules";
 
-/** The setting it replaced; still registered, hidden, so its stored value can be read once. */
-export const LEGACY_UNCAP_SETTING = "uncap-aid-another";
-
 /** @returns {boolean} */
 export function houseRulesOn() {
   try {
@@ -50,23 +47,4 @@ export function spellcraftDC({ level, verbal = true, somatic = true } = {}) {
     if (!somatic) dc += 5;
   }
   return dc;
-}
-
-/**
- * Carry a stored "Uncap Aid Another" value into House Rules, once. Runs on the
- * first active GM, only where the old key was ever saved and the new one never was.
- */
-export async function migrateLegacySetting() {
-  if (!game.user.isGM || game.users.activeGM?.id !== game.user.id) return;
-  const storage = game.settings.storage.get("world");
-  const legacy = storage?.getSetting?.(`${MODULE_ID}.${LEGACY_UNCAP_SETTING}`);
-  const current = storage?.getSetting?.(`${MODULE_ID}.${HOUSE_RULES_SETTING}`);
-  if (!legacy || current) return;
-  try {
-    const value = game.settings.get(MODULE_ID, LEGACY_UNCAP_SETTING) === true;
-    await game.settings.set(MODULE_ID, HOUSE_RULES_SETTING, value);
-    console.log(`${MODULE_ID} | Carried "Uncap Aid Another" (${value}) into House Rules.`);
-  } catch (err) {
-    console.error(`${MODULE_ID} | Could not migrate "Uncap Aid Another" into House Rules:`, err);
-  }
 }

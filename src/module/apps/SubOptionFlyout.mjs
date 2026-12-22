@@ -52,6 +52,7 @@ function select(app, tile, tags) {
   app._syncAidCheckbox?.();
   app._syncSubjectControl?.();
   refreshSubLines(app);
+  app._applyRequestDefaults?.();
 }
 
 /* -------------------------------------------- */

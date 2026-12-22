@@ -32,8 +32,8 @@ for now (§9).
 
 | Check | Subject honored |
 |---|---|
-| `skill` / `per` | yes |
-| `skill` / `spl` | yes |
+| `skill` / `perception` | yes |
+| `skill` / `spellcraft` | yes |
 | anything else | no. The subject is kept on the card but ignored, with a console warning at creation |
 
 The list is one constant (`SUBJECT_CHECKS`). On a targeted card with per-row checks
@@ -48,7 +48,7 @@ opposed Stealth/Perception card only the Perception row is penalized.
 
 ```js
 game.pf1RollRequests.createRequest({
-  type: "skill", key: "spl", dc: 18, mode: "multi",
+  type: "skill", key: "spellcraft", dc: 18, mode: "multi",
   subject: casterToken.document.uuid,   // a token uuid, TokenDocument, or Token
 });
 ```
@@ -67,10 +67,10 @@ the row's own check (§2), so a subject on a Stealth row is kept but has no effe
 
 ```js
 game.pf1RollRequests.createRequest({
-  type: "skill", key: "ste", mode: "targeted", opposed: true,
+  type: "skill", key: "stealth", mode: "targeted", opposed: true,
   targetedActors: [
-    { id: rogueToken.id, check: { type: "skill", key: "ste" } },
-    { id: guardToken.id, check: { type: "skill", key: "per" }, subject: rogueToken.document.uuid },
+    { id: rogueToken.id, check: { type: "skill", key: "stealth" } },
+    { id: guardToken.id, check: { type: "skill", key: "perception" }, subject: rogueToken.document.uuid },
   ],
 });
 ```
@@ -106,7 +106,7 @@ At roll time, inside `_handleRollInner`, after the roller's actor and token are 
 3. **Distance:** `scene.grid.measurePath` between the **nearest occupied squares** of the two
    tokens, so a Huge subject is measured to its near edge rather than its center. This uses
    PF1's 5/10 diagonal rule, and works without the roller's canvas showing that scene.
-4. **Elevation is included.** Each waypoint carries its token's `elevation`, and v13's square
+4. **Elevation is included.** Each waypoint carries its token's `elevation`, and Foundry's square
    grid measures in 3D with the same diagonal rule (`common/grid/square.mjs`), so a caster flying
    60 ft overhead is 60 ft away. Hex and gridless scenes measure however core measures them.
 5. **Penalty:** `Math.floor(feet / 10)`. Adjacent (5 ft) is 0.
@@ -197,9 +197,7 @@ in the module. It **replaces `uncap-aid-another`**. It covers:
 | Aid Another | +2 flat | +2, and +1 more per 5 over DC 10 (the old uncap setting) |
 | Identify a spell being cast (§8.1) | DC 15 + spell level | +5 DC for each of V and S the spell lacks |
 
-**Migration:** at `ready`, on the first active GM, if a stored `uncap-aid-another` value exists
-and `house-rules` has none, copy it across. The old key stays registered with `config: false`
-for one release so the read works, then is dropped.
+**Migration:** done by the last Foundry v13 version. The v14 line no longer reads `uncap-aid-another`.
 
 ### §8.1 `spellcraftDC`
 

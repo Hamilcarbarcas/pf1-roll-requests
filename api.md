@@ -50,14 +50,14 @@ Other modules or scripts can create roll requests programmatically:
 // Basic request
 game.pf1RollRequests.createRequest({
   type: "skill",  // "ability", "save", "skill", "spellcasting", or "dice"
-  key: "per",     // system key (e.g. "str", "ref", "per", "d20")
+  key: "perception", // system key (e.g. "str", "ref", "perception", "knowledge.arcana", "d20")
   dc: 15,
 });
 
 // Full options (multi / single mode)
 game.pf1RollRequests.createRequest({
   type: "skill",
-  key: "dip",
+  key: "diplomacy",
   dc: 20,
   mode: "single",       // "single", "multi", or "targeted" (default: "multi")
   showDC: false,        // show DC to players (default: false)
@@ -108,11 +108,11 @@ An entry's `check` override travels with the row everywhere: its roll button, it
 ```js
 // One card, two different checks
 game.pf1RollRequests.createRequest({
-  type: "skill", key: "ste", name: "Stealth vs. Perception",
+  type: "skill", key: "stealth", name: "Stealth vs. Perception",
   mode: "targeted",
   targetedActors: [
-    { id: rogueToken.id, check: { type: "skill", key: "ste" } },
-    { id: guardToken.id, check: { type: "skill", key: "per" } },
+    { id: rogueToken.id, check: { type: "skill", key: "stealth" } },
+    { id: guardToken.id, check: { type: "skill", key: "perception" } },
   ],
 });
 ```
@@ -123,7 +123,7 @@ game.pf1RollRequests.createRequest({
 
 ```js
 game.pf1RollRequests.createRequest({
-  type: "skill", key: "spl", dc: 18, mode: "multi",
+  type: "skill", key: "spellcraft", dc: 18, mode: "multi",
   subject: casterToken.document.uuid,   // a token uuid, TokenDocument, or Token
 });
 ```
@@ -153,11 +153,11 @@ The verdict is recomputed from the card's results on every roll, so replacing a 
 
 ```js
 game.pf1RollRequests.createRequest({
-  type: "skill", key: "ste", name: "Stealth vs. Perception",
+  type: "skill", key: "stealth", name: "Stealth vs. Perception",
   mode: "targeted", opposed: true, showResults: true,
   targetedActors: [
-    { id: rogueToken.id, check: { type: "skill", key: "ste" } },
-    { id: guardToken.id, check: { type: "skill", key: "per" } },
+    { id: rogueToken.id, check: { type: "skill", key: "stealth" } },
+    { id: guardToken.id, check: { type: "skill", key: "perception" } },
   ],
 });
 ```
@@ -233,7 +233,7 @@ await game.pf1RollRequests.applyRoll(requestMessage, null, sourceMessage);
 await game.pf1RollRequests.applyRoll(hostMessage, "reflex", sourceMessage);
 ```
 
-The programmatic form of the **Apply Roll** control. Lifts the Roll off `sourceMessage` and records it on the request exactly as a roll made on the card would be — total, formula and dice breakdown intact, with the request's own effect notes re-derived from the actor. Returns `true` when the result was recorded.
+The programmatic form of the **Apply Roll** control. Lifts the Roll off `sourceMessage` and records it on the request exactly as a roll made on the card would be — total, formula and dice breakdown intact, with the notes PF1 put on that roll. Returns `true` when the result was recorded.
 
 GM-only; a non-GM call warns and returns `false` rather than going over the socket. Since the dice are already thrown, the trained-only gate, the natural-20 feasibility gate and the Dice So Nice animation are all skipped.
 
@@ -434,7 +434,7 @@ A multi-check has no single "done" moment — any number of actors roll whenever
 
 ```js
 const message = await game.pf1RollRequests.createRequest({
-  type: "skill", key: "kna", dc: 18, mode: "multi", includeAid: true,
+  type: "skill", key: "knowledge.nature", dc: 18, mode: "multi", includeAid: true,
   flavor: "Identify Monster Components",
   onResult: ({ result, results, dc }) => {
     // `result` = the entry just rolled; `results` = every primary entry so far.
@@ -497,13 +497,52 @@ The actor-passing modes are mutually ordered: `promptActors` (show picker) takes
 - Registered actions appear in **Configure Roll Options** and can be hidden there like the built-ins.
 - `game.pf1RollRequests.unregisterQuickAction(key)` removes one; `game.pf1RollRequests.getQuickActions()` returns the current list.
 
+## Skill ids
+
+Skills are named by PF1 v12's full ids. A subskill is its parent's id, a dot, and its own:
+`knowledge.arcana`, `craft.alchemy`. A request naming a skill that is in none of the world's
+skill packs, and on no target's sheet, is refused with an error.
+
+Up to version 1 of this module, which ran on PF1 v11, skills had three-letter ids. They are not
+translated. The new ones:
+
+| Old | New | Old | New | Old | New |
+|---|---|---|---|---|---|
+| `acr` | `acrobatics` | `int` | `intimidate` | `lor` | `lore` |
+| `apr` | `appraise` | `kar` | `knowledge.arcana` | `per` | `perception` |
+| `art` | `artistry` | `kdu` | `knowledge.dungeoneering` | `prf` | `perform` |
+| `blf` | `bluff` | `ken` | `knowledge.engineering` | `pro` | `profession` |
+| `clm` | `climb` | `kge` | `knowledge.geography` | `rid` | `ride` |
+| `crf` | `craft` | `khi` | `knowledge.history` | `sen` | `senseMotive` |
+| `dip` | `diplomacy` | `klo` | `knowledge.local` | `slt` | `sleightOfHand` |
+| `dev` | `disableDevice` | `kna` | `knowledge.nature` | `spl` | `spellcraft` |
+| `dis` | `disguise` | `kno` | `knowledge.nobility` | `ste` | `stealth` |
+| `esc` | `escapeArtist` | `kpl` | `knowledge.planes` | `sur` | `survival` |
+| `han` | `handleAnimal` | `kre` | `knowledge.religion` | `swm` | `swim` |
+| `hea` | `heal` | `lin` | `linguistics` | `umd` | `useMagicDevice` |
+
+Nothing else in the API changed. `rollMode` keeps its name and values: it describes the request
+card, not a Foundry message mode.
+
+## Checks stored on actions
+
+A skill or ability check set on an action's sheet is stored on that action, at
+`flags["pf1-roll-requests"].check`: `{ type, key, dc, description }`. The Foundry v13 versions
+stored it on the item, at `flags["pf1-roll-requests"].checks[<actionId>]`. The first time a GM
+loads the world, stored checks move to their actions. For compendiums, unlock them and run:
+
+```js
+await game.pf1RollRequests.migrateActionChecks({ packs: true });                // report only
+await game.pf1RollRequests.migrateActionChecks({ packs: true, dryRun: false }); // write
+```
+
 ## Spellcasting checks
 
 `type: "spellcasting"` with `key: "concentration"` or `key: "cl"` requests a concentration
-or caster level check. PF1 rolls both from a spellbook: an actor with one book in use rolls
+or caster level check. PF1 rolls both from a spellcasting profile: an actor with one rolls
 from it, one with several is asked which (the last choice is offered first), and one with
 none is told so and skipped. Aid Another is always off. The natural-20 gate uses the
-actor's best book.
+actor's best profile.
 
 ```js
 game.pf1RollRequests.createRequest({ type: "spellcasting", key: "concentration", dc: 17 });
@@ -597,7 +636,7 @@ game.pf1RollRequests.registerSummary("monster-lore", (flags) => {
 
 // Then create a request that uses it
 game.pf1RollRequests.createRequest({
-  type: "skill", key: "kna", dc: 18,
+  type: "skill", key: "knowledge.nature", dc: 18,
   mode: "multi",
   summaryKey: "monster-lore",
 });
@@ -647,7 +686,7 @@ await ChatMessage.create({
 });
 ```
 
-- `type` is `"ability"` or `"skill"`, and `key` the system key (`"con"`, `"per"`). `dc` is a number or a formula; a formula resolves against empty roll data, since there is no actor. `name` overrides the check's title; `tags` are sub-option ids, as in `createRequest`.
+- `type` is `"ability"` or `"skill"`, and `key` the system key (`"con"`, `"perception"`). `dc` is a number or a formula; a formula resolves against empty roll data, since there is no actor. `name` overrides the check's title; `tags` are sub-option ids, as in `createRequest`.
 - The card then gets what a configured check gets: the request in place of PF1's target list, with each target's row, defenses, **Roll All**, and results, plus a **Con check DC 12** button for selected tokens.
 - A saving throw in `message.system.save` takes priority over a declared check.
 - Like every auto-save request, it needs **Auto-Request Saving Throws** on and targets in `message.system.targets`, and is built by the GM's client. A target may be an actor uuid when the character has no token on the canvas: its row then has no token controls or defenses panel, and only the GM or the player whose assigned character it is can roll it, as with a dialog request's linked-actor rows.

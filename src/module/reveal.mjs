@@ -136,15 +136,15 @@ export async function reveal(message, parts = "all") {
 /** Context-menu entries for request cards. GM only. */
 export function revealContextOptions() {
   const forLi = (li) => game.messages.get(li?.dataset?.messageId);
-  const entry = (name, icon, parts, condition) => ({
-    name,
+  const entry = (label, icon, parts, condition) => ({
+    label,
     icon: `<i class="fas ${icon}"></i>`,
-    condition: (li) => {
+    visible: (li) => {
       if (!game.user.isGM) return false;
       const msg = forLi(li);
       return !!msg && condition(revealable(msg));
     },
-    callback: (li) => {
+    onClick: (_event, li) => {
       const msg = forLi(li);
       if (msg) reveal(msg, parts);
     },

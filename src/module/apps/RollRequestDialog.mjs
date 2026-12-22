@@ -6,8 +6,11 @@ import { getQuickActions } from "../roll-options.mjs";
 import { attachSubOptions, refreshSubLines, tileName } from "./SubOptionFlyout.mjs";
 import { SPELLCASTING_KEYS, spellcastingName } from "../spellcasting.mjs";
 import { normalizeSubject, takesSubject } from "../subject.mjs";
+import { abilityOptions, loadSkills, saveOptions, skillOptions } from "../skills.mjs";
+import { FIELDS, defaultsKeyOf, readableFormula, resolveDefaults } from "../request-defaults.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
+const { renderTemplate } = foundry.applications.handlebars;
 
 const MODULE_ID = "pf1-roll-requests";
 
@@ -46,6 +49,14 @@ export class RollRequestDialog extends HandlebarsApplicationMixin(ApplicationV2)
     // The token Perception / Spellcraft is measured against (SUBJECT-SPEC §6).
     // Never remembered between opens: it names a token in one moment.
     this.subject = normalizeSubject(seed?.subject);
+
+    // Request defaults: field → the GM's own value it replaced, in the order applied.
+    this._defaulted = new Map();
+    this._defaultSources = {};
+    this._dcFormula = null;
+    // A seeded open keeps the caller's fields; otherwise the first render applies the
+    // remembered selection's defaults.
+    this._defaultsKey = seed ? defaultsKeyOf(this.selectedRequest) : undefined;
   }
 
   /** Fields `openDialog` may pre-fill. Mirrors what the constructor assigns. */
@@ -67,7 +78,7 @@ export class RollRequestDialog extends HandlebarsApplicationMixin(ApplicationV2)
    *                            targetedActors: [{ id: actor.id, name: actor.name, img: actor.img }] });
    */
   static open(seed = {}) {
-    return new RollRequestDialog({ seed }).render(true);
+    return new RollRequestDialog({ seed }).render({ force: true });
   }
 
   _saveSettings() {
@@ -98,6 +109,8 @@ export class RollRequestDialog extends HandlebarsApplicationMixin(ApplicationV2)
 
   async _onClose(options) {
     if (this._onControlToken) Hooks.off("controlToken", this._onControlToken);
+    // Remember the GM's own values, not the ones a default filled in.
+    this._revertDefaults();
     this._saveSettings();
     return super._onClose(options);
   }
@@ -129,6 +142,11 @@ export class RollRequestDialog extends HandlebarsApplicationMixin(ApplicationV2)
 
   // ---- Context ----
 
+  async _prepareContext(options) {
+    await loadSkills();
+    return super._prepareContext(options);
+  }
+
   async _preparePartContext(partId, context, options) {
     context = await super._preparePartContext(partId, context, options);
     switch (partId) {
@@ -150,18 +168,9 @@ export class RollRequestDialog extends HandlebarsApplicationMixin(ApplicationV2)
 
   _prepareBodyContext(context) {
     // Build the request option groups
-    const abilities = {};
-    for (const [key, label] of Object.entries(pf1.config.abilities)) {
-      abilities[key] = typeof label === "string" ? label : game.i18n.localize(label);
-    }
-
-    const saves = {};
-    for (const [key, label] of Object.entries(pf1.config.savingThrows)) {
-      saves[key] = typeof label === "string" ? label : game.i18n.localize(label);
-    }
-
-    // Skills — merge system defaults with custom skills from astora-mod
-    const skills = this._getSkillOptions();
+    const abilities = abilityOptions();
+    const saves = saveOptions();
+    const skills = skillOptions();
 
     const dice = {
       d4: "d4", d6: "d6", d8: "d8", d10: "d10", d12: "d12", d20: "d20",
@@ -330,11 +339,10 @@ export class RollRequestDialog extends HandlebarsApplicationMixin(ApplicationV2)
   _getActorContextOptions() {
     return [
       {
-        name: game.i18n.localize("RR.Dialog.ExcludeFromList"),
+        label: "RR.Dialog.ExcludeFromList",
         icon: '<i class="fa-solid fa-eye-slash"></i>',
-        callback: (target) => {
-          const el = target instanceof HTMLElement ? target : target[0];
-          const actorId = el?.dataset.actorId;
+        onClick: (_event, target) => {
+          const actorId = target.dataset.actorId;
           if (actorId) this._excludeActor(actorId);
         },
       },
@@ -567,24 +575,6 @@ export class RollRequestDialog extends HandlebarsApplicationMixin(ApplicationV2)
     this.close();
   }
 
-  _getSkillOptions() {
-    const skills = {};
-
-    // pf1.config.skills is the only source, custom skills included: a module
-    // that adds one registers it there at init (astora-mod and pf1-psionics
-    // both do). Hard-coding a fallback list here listed skills no actor has in
-    // a world without those modules, and — because the list had gone stale on
-    // "ahy" where the psionics spelling is "ahp" — produced a second, parallel
-    // Autohypnosis in a world with them.
-    for (const [key, label] of Object.entries(pf1.config.skills)) {
-      skills[key] = typeof label === "string" ? label : game.i18n.localize(label);
-    }
-
-    // Sort alphabetically by display name
-    const sorted = Object.entries(skills).sort((a, b) => a[1].localeCompare(b[1]));
-    return Object.fromEntries(sorted);
-  }
-
   // ---- Compute compound roll mode option value ----
 
   _getRollModeOption() {
@@ -612,66 +602,44 @@ export class RollRequestDialog extends HandlebarsApplicationMixin(ApplicationV2)
 
     // Prompt Actors and the canvas preview share the same slot; which one is
     // shown depends on checkMode.
-    const actorSelectionEl = el.querySelector(".arr-actor-selection");
-    const tokenPreviewEl = el.querySelector(".arr-token-preview");
-    const syncActorSelectionVisibility = () => {
-      if (actorSelectionEl) {
-        actorSelectionEl.style.display = this.checkMode === "selection" ? "" : "none";
-      }
-      if (tokenPreviewEl) {
-        const show = this.checkMode === "dmcheck" || this.checkMode === "token";
-        tokenPreviewEl.style.display = show ? "" : "none";
-        if (show) this._refreshTokenPreview();
-      }
-    };
-
-    // Check mode radios — toggle actor selection visibility, and handle the
-    // DM Check mode's forced Private GM Roll (remembering the prior roll mode so
-    // switching to any other check mode restores it).
+    // Check mode radios.
     el.querySelectorAll('input[name="checkMode"]').forEach(radio => {
       radio.addEventListener("change", (e) => {
-        const prev = this.checkMode;
-        const next = e.currentTarget.value;
-        this.checkMode = next;
-
-        if (next === "dmcheck" && prev !== "dmcheck") {
-          this._rollModeBeforeDM = { rollMode: this.rollMode, showResults: this.showResults };
-          this.rollMode = "gmroll";
-          this.showResults = true;
-          this._applyRollModeToSelect();
-        } else if (prev === "dmcheck" && next !== "dmcheck" && this._rollModeBeforeDM) {
-          this.rollMode = this._rollModeBeforeDM.rollMode;
-          this.showResults = this._rollModeBeforeDM.showResults;
-          this._rollModeBeforeDM = null;
-          this._applyRollModeToSelect();
-        }
-
-        syncActorSelectionVisibility();
-        this._syncAidCheckbox();
-        this._syncPromptCheckbox();
+        this._ownEdit("checkMode");
+        this._setCheckMode(e.currentTarget.value);
       });
     });
 
-    el.querySelector("#arr-dc")?.addEventListener("blur", (e) => { this.dc = e.currentTarget.value; });
-    el.querySelector("#arr-show-dc")?.addEventListener("change", (e) => { this.showDC = e.currentTarget.checked; });
-    el.querySelector("#arr-rollmode")?.addEventListener("change", (e) => {
-      const val = e.currentTarget.value;
-      if (val.includes("|")) {
-        const [mode, vis] = val.split("|");
-        this.rollMode = mode;
-        this.showResults = vis === "show";
-      } else {
-        this.rollMode = val;
-        this.showResults = false;
-      }
+    // A field the GM edits is the GM's own value from then on.
+    el.querySelector("#arr-dc")?.addEventListener("change", (e) => {
+      this._ownEdit("dc");
+      this.dc = e.currentTarget.value;
     });
-    el.querySelector("#arr-flavor")?.addEventListener("blur", (e) => { this.flavor = e.currentTarget.value; });
-    el.querySelector("#arr-allow-unpassable")?.addEventListener("change", (e) => { this.allowUnpassable = e.currentTarget.checked; });
+    el.querySelector("#arr-show-dc")?.addEventListener("change", (e) => {
+      this._ownEdit("showDC");
+      this.showDC = e.currentTarget.checked;
+    });
+    el.querySelector("#arr-rollmode")?.addEventListener("change", (e) => {
+      this._ownEdit("rollMode");
+      this._setField("rollMode", e.currentTarget.value);
+    });
+    el.querySelector("#arr-flavor")?.addEventListener("change", (e) => {
+      this._ownEdit("flavor");
+      this.flavor = e.currentTarget.value;
+    });
+    el.querySelector("#arr-allow-unpassable")?.addEventListener("change", (e) => {
+      this._ownEdit("allowUnpassable");
+      this.allowUnpassable = e.currentTarget.checked;
+    });
     el.querySelector("#arr-include-aid")?.addEventListener("change", (e) => {
+      this._ownEdit("includeAid");
       this.includeAid = e.currentTarget.checked;
       this._syncAidCheckbox();
     });
-    el.querySelector("#arr-ignore-aid-req")?.addEventListener("change", (e) => { this.ignoreAidRequirement = e.currentTarget.checked; });
+    el.querySelector("#arr-ignore-aid-req")?.addEventListener("change", (e) => {
+      this._ownEdit("ignoreAidRequirement");
+      this.ignoreAidRequirement = e.currentTarget.checked;
+    });
     el.querySelector("#arr-prompt-recipients")?.addEventListener("change", (e) => { this.promptRecipients = e.currentTarget.checked; });
 
     // Actor checkboxes
@@ -701,6 +669,173 @@ export class RollRequestDialog extends HandlebarsApplicationMixin(ApplicationV2)
     this._syncAidCheckbox();
     this._syncPromptCheckbox();
     this._refreshSubjectChip();
+
+    if (options.isFirstRender) this._applyRequestDefaults();
+    else this._writeDefaultMarkers();
+  }
+
+  /** Show the selection or the canvas preview, whichever the check mode reads. */
+  _syncActorSelectionVisibility() {
+    const el = this.element;
+    if (!el) return;
+    const actorSelectionEl = el.querySelector(".arr-actor-selection");
+    if (actorSelectionEl) actorSelectionEl.style.display = this.checkMode === "selection" ? "" : "none";
+    const tokenPreviewEl = el.querySelector(".arr-token-preview");
+    if (tokenPreviewEl) {
+      const show = this.checkMode === "dmcheck" || this.checkMode === "token";
+      tokenPreviewEl.style.display = show ? "" : "none";
+      if (show) this._refreshTokenPreview();
+    }
+  }
+
+  /**
+   * Switch the check mode. DM Check forces Private GM Roll and remembers the prior roll
+   * mode, which any other check mode restores.
+   */
+  _setCheckMode(next) {
+    const prev = this.checkMode;
+    this.checkMode = next;
+    if (next === "dmcheck" && prev !== "dmcheck") {
+      this._rollModeBeforeDM = { rollMode: this.rollMode, showResults: this.showResults };
+      this.rollMode = "gmroll";
+      this.showResults = true;
+      this._applyRollModeToSelect();
+    } else if (prev === "dmcheck" && next !== "dmcheck" && this._rollModeBeforeDM) {
+      this.rollMode = this._rollModeBeforeDM.rollMode;
+      this.showResults = this._rollModeBeforeDM.showResults;
+      this._rollModeBeforeDM = null;
+      this._applyRollModeToSelect();
+    }
+    this._syncActorSelectionVisibility();
+    this._syncAidCheckbox();
+    this._syncPromptCheckbox();
+  }
+
+  // ---- Request defaults ----
+
+  /** A field's value as a default stores it. */
+  _fieldValue(field) {
+    return field === "rollMode" ? this._getRollModeOption() : this[field];
+  }
+
+  _setField(field, value) {
+    if (field === "checkMode") return this._setCheckMode(value);
+    if (field === "rollMode") {
+      const [mode, vis] = String(value).split("|");
+      this.rollMode = mode;
+      this.showResults = vis === "show";
+      return;
+    }
+    this[field] = value;
+  }
+
+  /** The GM changed a field by hand: it no longer goes back when the check changes. */
+  _ownEdit(field) {
+    if (!this._defaulted.delete(field)) return;
+    delete this._defaultSources[field];
+    if (field === "dc") this._dcFormula = null;
+    this._writeDefaultMarkers();
+  }
+
+  /**
+   * Put back the GM's own values in reverse order: check mode last, since leaving DM Check
+   * restores the roll mode it forced.
+   */
+  _revertDefaults() {
+    for (const [field, own] of [...this._defaulted].reverse()) this._setField(field, own);
+    this._defaulted.clear();
+    this._defaultSources = {};
+    this._dcFormula = null;
+  }
+
+  /** Fill the fields from the selected check's defaults; re-picking the same entry does nothing. */
+  _applyRequestDefaults() {
+    const key = defaultsKeyOf(this.selectedRequest);
+    if (key === this._defaultsKey) return;
+    this._defaultsKey = key;
+    this._revertDefaults();
+
+    const resolved = resolveDefaults(this.selectedRequest);
+    if (resolved) {
+      for (const field of FIELDS) {
+        if (!Object.hasOwn(resolved.values, field)) continue;
+        this._defaulted.set(field, this._fieldValue(field));
+        this._setField(field, resolved.values[field]);
+      }
+      this._defaultSources = { ...resolved.sources };
+      this._dcFormula = resolved.formula;
+    }
+    this._writeForm();
+  }
+
+  /** Copy every field into the form, in place: a re-render would close the sub-option flyout. */
+  _writeForm() {
+    const el = this.element;
+    if (!el) return;
+    el.querySelectorAll('input[name="checkMode"]').forEach(radio => { radio.checked = radio.value === this.checkMode; });
+    const dc = el.querySelector("#arr-dc");
+    if (dc) dc.value = this.dc ?? "";
+    const flavor = el.querySelector("#arr-flavor");
+    if (flavor) flavor.value = this.flavor ?? "";
+    const boxes = {
+      "#arr-show-dc": this.showDC,
+      "#arr-include-aid": this.includeAid,
+      "#arr-ignore-aid-req": this.ignoreAidRequirement,
+      "#arr-allow-unpassable": this.allowUnpassable,
+    };
+    for (const [selector, checked] of Object.entries(boxes)) {
+      const box = el.querySelector(selector);
+      if (box) box.checked = !!checked;
+    }
+    this._applyRollModeToSelect();
+    this._syncActorSelectionVisibility();
+    this._syncAidCheckbox();
+    this._syncPromptCheckbox();
+    this._writeDefaultMarkers();
+  }
+
+  /** The control that shows a field. */
+  _fieldControl(field) {
+    const el = this.element;
+    const selectors = {
+      dc: "#arr-dc",
+      showDC: "#arr-show-dc",
+      rollMode: "#arr-rollmode",
+      flavor: "#arr-flavor",
+      includeAid: "#arr-include-aid",
+      ignoreAidRequirement: "#arr-ignore-aid-req",
+      allowUnpassable: "#arr-allow-unpassable",
+    };
+    if (field === "checkMode") return el.querySelector('input[name="checkMode"]:checked')?.closest("label") ?? null;
+    return el.querySelector(selectors[field]);
+  }
+
+  /** Mark the fields a default filled in, and show PF1's DC formula when it needs inputs. */
+  _writeDefaultMarkers() {
+    const el = this.element;
+    if (!el) return;
+    el.querySelectorAll(".arr-from-default").forEach(node => {
+      node.classList.remove("arr-from-default");
+      delete node.dataset.tooltip;
+    });
+    const tips = {
+      check: "RR.Defaults.FromCheckTip",
+      sub: "RR.Defaults.FromUseTip",
+      pf1: "RR.Defaults.FromPF1Tip",
+    };
+    for (const field of this._defaulted.keys()) {
+      const control = this._fieldControl(field);
+      if (!control) continue;
+      control.classList.add("arr-from-default");
+      control.dataset.tooltip = game.i18n.localize(tips[this._defaultSources[field]] ?? tips.check);
+    }
+    const hint = el.querySelector(".arr-dc-formula");
+    if (hint) {
+      hint.textContent = this._dcFormula
+        ? game.i18n.format("RR.Defaults.DCFormula", { formula: readableFormula(this._dcFormula) })
+        : "";
+      hint.style.display = this._dcFormula ? "" : "none";
+    }
   }
 
   /**
@@ -763,6 +898,7 @@ export class RollRequestDialog extends HandlebarsApplicationMixin(ApplicationV2)
     this._syncAidCheckbox();
     this._syncPromptCheckbox();
     this._syncSubjectControl();
+    this._applyRequestDefaults();
   }
 
   // ---- Subject (SUBJECT-SPEC §6) ----

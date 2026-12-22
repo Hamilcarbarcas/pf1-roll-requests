@@ -1,0 +1,38 @@
+<div class="arr-defaults-pane arr-defaults-editor flexcol">
+    {{#if selected}}
+    <header class="arr-defaults-title">
+        <h3>{{title}}</h3>
+        {{#if subtitle}}<span class="arr-defaults-subtitle">{{subtitle}}</span>{{/if}}
+    </header>
+    <p class="arr-config-hint">{{localize (ifThen isSub "RR.Defaults.UseHint" "RR.Defaults.CheckHint")}}</p>
+    <div class="arr-defaults-fields">
+        <span class="arr-defaults-head">{{localize "RR.Defaults.SetHere"}}</span>
+        <span class="arr-defaults-head"></span>
+        <span class="arr-defaults-head"></span>
+        {{#each fields}}
+        <input type="checkbox" data-set-field="{{this.field}}" {{checked this.set}} aria-label="{{localize "RR.Defaults.SetHere"}}" />
+        <label class="arr-defaults-label">{{localize this.label}}</label>
+        <div class="arr-defaults-value">
+            {{#if this.set}}
+                {{#if (eq this.kind "select")}}
+                <select data-field="{{this.field}}">
+                    {{#each this.options}}<option value="{{this.id}}" {{#if this.selected}}selected{{/if}}>{{this.label}}</option>{{/each}}
+                </select>
+                {{else if (eq this.kind "number")}}
+                <input type="number" step="any" data-field="{{this.field}}" value="{{this.value}}" placeholder="{{this.placeholder}}" />
+                {{else if (eq this.kind "text")}}
+                <input type="text" data-field="{{this.field}}" value="{{this.value}}" />
+                {{else}}
+                <input type="checkbox" data-field="{{this.field}}" {{checked this.value}} />
+                {{/if}}
+            {{else}}
+                <span class="arr-defaults-inherited{{#if this.unset}} arr-unset{{/if}}">{{this.inherited}}</span>
+                {{#if this.source}}<span class="arr-defaults-source">{{this.source}}</span>{{/if}}
+            {{/if}}
+        </div>
+        {{/each}}
+    </div>
+    {{else}}
+    <p class="arr-defaults-empty">{{localize "RR.Defaults.PickEntry"}}</p>
+    {{/if}}
+</div>

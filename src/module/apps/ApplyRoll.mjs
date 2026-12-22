@@ -17,7 +17,8 @@
 import { RollRequestChat } from "./RollRequestChat.mjs";
 import { subjectFor, subjectModifiers } from "../subject.mjs";
 import { aidBonusFor } from "../house-rules.mjs";
-import { rememberBook } from "../spellcasting.mjs";
+import { providerNotes } from "../sub-options.mjs";
+import { messageNotes } from "../pf1-roll.mjs";
 
 const MODULE_ID = "pf1-roll-requests";
 
@@ -416,14 +417,12 @@ export class ApplyRoll {
   /**
    * Build the result entry a roll lifted from chat produces.
    *
-   * Notes are re-derived from the actor against this request's check rather
-   * than scraped off the source card, so they read the same as they would have
-   * had the roll been made here.
+   * The notes are the ones PF1 put on the source card: the same data a roll made
+   * from the card takes its notes from.
    */
   static async _buildEntry(flags, route, who, roll, sourceMessage, rollType) {
     const { actor } = who;
-    rememberBook(actor, sourceMessage?.system?.subject?.spellbook);
-    const notes = await RollRequestChat._getEffectNotes(actor, ApplyRoll.wantFor(flags, route), roll);
+    const notes = [...messageNotes(sourceMessage), ...providerNotes(ApplyRoll.wantFor(flags, route), roll)];
 
     const entry = {
       tokenId: route.tokenId,

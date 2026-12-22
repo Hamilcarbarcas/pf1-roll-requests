@@ -1,0 +1,37 @@
+<div class="arr-defaults-pane arr-defaults-left flexcol">
+    <input type="search" class="arr-defaults-search" value="{{search}}" placeholder="{{localize "RR.Defaults.Search"}}" />
+    <div class="arr-defaults-tree">
+        {{#each groups}}
+        <div class="arr-defaults-group">
+            <div class="arr-option-header">{{this.label}}</div>
+            {{#each this.checks}}
+            <div class="arr-defaults-check{{#if this.expanded}} arr-open{{/if}}" data-label="{{this.label}}">
+                <div class="arr-defaults-row flexrow{{#if this.set}} arr-set{{/if}}{{#if this.subSet}} arr-sub-set{{/if}}{{#if this.selected}} selected{{/if}}"
+                     data-entry="{{this.entry}}" data-action="selectEntry">
+                    {{#if this.subs.length}}
+                    <a class="arr-defaults-caret" data-action="toggleCheck"><i class="fa-solid fa-caret-right" inert></i></a>
+                    {{else}}
+                    <span class="arr-defaults-caret"></span>
+                    {{/if}}
+                    <span class="arr-defaults-name">{{this.label}}</span>
+                    <i class="fa-solid fa-circle arr-defaults-dot" inert></i>
+                </div>
+                {{#if this.subs.length}}
+                <div class="arr-defaults-subs">
+                    {{#each this.subs}}
+                    <div class="arr-defaults-sub" data-label="{{this.label}}">
+                        <div class="arr-defaults-row flexrow{{#if this.set}} arr-set{{/if}}{{#if this.selected}} selected{{/if}}"
+                             data-entry="{{this.entry}}" data-action="selectEntry">
+                            <span class="arr-defaults-name">{{this.label}}</span>
+                            <i class="fa-solid fa-circle arr-defaults-dot" inert></i>
+                        </div>
+                    </div>
+                    {{/each}}
+                </div>
+                {{/if}}
+            </div>
+            {{/each}}
+        </div>
+        {{/each}}
+    </div>
+</div>

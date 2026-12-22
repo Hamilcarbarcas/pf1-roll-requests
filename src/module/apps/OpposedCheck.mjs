@@ -11,6 +11,7 @@
 // Opened as a Quick Action from the Roll Request window (see roll-options.mjs).
 
 import { takesSubject } from "../subject.mjs";
+import { abilityOptions, loadSkills, skillName } from "../skills.mjs";
 
 const { ApplicationV2, HandlebarsApplicationMixin } = foundry.applications.api;
 
@@ -31,26 +32,23 @@ const MODULE_ID = "pf1-roll-requests";
  * @property {{type: string, key: string}} b - The responding side's check.
  */
 export const OPPOSED_CONTESTS = [
-  { key: "stealth",  label: "RR.OC.Contest.stealth",  a: { type: "skill", key: "ste" }, b: { type: "skill", key: "per" } },
-  { key: "bluff",    label: "RR.OC.Contest.bluff",    a: { type: "skill", key: "blf" }, b: { type: "skill", key: "sen" } },
-  { key: "disguise", label: "RR.OC.Contest.disguise", a: { type: "skill", key: "dis" }, b: { type: "skill", key: "per" } },
-  { key: "forgery",  label: "RR.OC.Contest.forgery",  a: { type: "skill", key: "lin" }, b: { type: "skill", key: "lin" } },
+  { key: "stealth",  label: "RR.OC.Contest.stealth",  a: { type: "skill", key: "stealth" }, b: { type: "skill", key: "perception" } },
+  { key: "bluff",    label: "RR.OC.Contest.bluff",    a: { type: "skill", key: "bluff" }, b: { type: "skill", key: "senseMotive" } },
+  { key: "disguise", label: "RR.OC.Contest.disguise", a: { type: "skill", key: "disguise" }, b: { type: "skill", key: "perception" } },
+  { key: "forgery",  label: "RR.OC.Contest.forgery",  a: { type: "skill", key: "linguistics" }, b: { type: "skill", key: "linguistics" } },
   { key: "strength", label: "RR.OC.Contest.strength", a: { type: "ability", key: "str" }, b: { type: "ability", key: "str" } },
 ];
 
 /**
- * The localized display name of one side's check. Read from pf1.config rather
- * than kept as a second set of strings, so a module that renames a skill renames
- * it here too.
+ * The localized display name of one side's check. Read from PF1 rather than
+ * kept as a second set of strings, so a renamed skill is renamed here too.
  *
  * @param {{type: string, key: string}} check
  * @returns {string}
  */
 export function checkLabel(check) {
-  const table = check?.type === "ability" ? pf1.config.abilities : pf1.config.skills;
-  const label = table?.[check?.key];
-  if (!label) return check?.key ?? "";
-  return typeof label === "string" ? label : game.i18n.localize(label);
+  if (!check?.key) return "";
+  return check.type === "ability" ? abilityOptions()[check.key] ?? check.key : skillName(check.key);
 }
 
 export class OpposedCheck extends HandlebarsApplicationMixin(ApplicationV2) {
@@ -152,6 +150,7 @@ export class OpposedCheck extends HandlebarsApplicationMixin(ApplicationV2) {
   // ---- Context ----
 
   async _prepareContext(options) {
+    await loadSkills();
     const context = await super._prepareContext(options);
     const contest = this._contest();
 
@@ -282,7 +281,7 @@ export class OpposedCheck extends HandlebarsApplicationMixin(ApplicationV2) {
       return;
     }
     if (!OpposedCheck._instance) OpposedCheck._instance = new OpposedCheck();
-    OpposedCheck._instance.render(true);
+    OpposedCheck._instance.render({ force: true });
   }
 }
 

@@ -13,9 +13,17 @@ import { opposedOutcome } from "./OpposedCheck.mjs";
 import { joinTerms, subjectFor, subjectModifiers } from "../subject.mjs";
 import { aidBonusFor } from "../house-rules.mjs";
 import { displayName, providerNotes, rollOptionsFor, untrainedAllowed } from "../sub-options.mjs";
-import { bestModifier, notesContext, rollSpellcasting } from "../spellcasting.mjs";
+import { bestModifier } from "../spellcasting.mjs";
+import { rollCheck } from "../pf1-roll.mjs";
+import { isKnowledge } from "../skills.mjs";
+
+const { renderTemplate } = foundry.applications.handlebars;
 
 const MODULE_ID = "pf1-roll-requests";
+
+/** The Foundry message mode a request's roll mode stands for. */
+const CORE_MODES = { roll: "public", publicblind: "public", gmroll: "gm", blindroll: "blind" };
+const coreMode = (rollMode) => CORE_MODES[rollMode] ?? "public";
 
 /** On a Party Tablets tablet, the owned actor whose tab is on screen; otherwise null. */
 function tabletTabActor() {
@@ -535,7 +543,7 @@ export class RollRequestChat {
 
     // Build the chat message
     const chatData = {
-      user: game.user.id,
+      author: game.user.id,
       content: html,
       flags: {
         [MODULE_ID]: requestData,
@@ -617,9 +625,7 @@ export class RollRequestChat {
   // Hook: renderChatMessage — bind interactivity to the card
   // ----------------------------------------------------------
 
-  static async onRenderChatMessage(message, html, _data) {
-    const root = html instanceof HTMLElement ? html : html?.[0];
-
+  static async onRenderChatMessage(message, root) {
     // The whole-card request, if this message is one. Embedded cards are tagged
     // by renderEmbed and excluded here: a host module may draw its block — and
     // with it an embed — from a render hook that runs before this one, and that
@@ -918,8 +924,7 @@ export class RollRequestChat {
       try {
         const opts = { event };
         if (dc != null && !Number.isNaN(dc)) opts.dc = dc;
-        if (type === "skill") await actor.rollSkill(key, opts);
-        else if (type === "ability") await actor.rollAbilityTest(key, opts);
+        await rollCheck(actor, { type, key }, opts);
       } catch (err) {
         console.error(`${MODULE_ID} | Check button roll error for ${actor?.name}:`, err);
       }
@@ -1305,14 +1310,13 @@ export class RollRequestChat {
       // Pass the token so the card names the row the reader clicked; whispered
       // to the clicker, as PF1's own target-list AC box does.
       const token = entry?.tokenUUID ? fromUuidSync(entry.tokenUUID) : null;
-      actor.displayDefenseCard({ rollMode: "selfroll", token });
+      actor.displayDefenseCard({ messageMode: "self", token });
     });
   }
 
   /**
    * Make the three save stats roll that save for the row's token, posting PF1's
-   * own save card. Gated on ownership like the heading above: rollSavingThrow
-   * only warns without it, so an observer gets a plain figure rather than a
+   * own save card. Gated on ownership like the heading above: PF1 only warns without it, so an observer gets a plain figure rather than a
    * click that cannot work.
    *
    * NPCs roll straight through, per the convention for actors no player drives;
@@ -1341,7 +1345,7 @@ export class RollRequestChat {
 
         el.classList.add("arr-btn-busy");
         try {
-          await actor.rollSavingThrow(saveId, { token, skipDialog });
+          await rollCheck(actor, { type: "save", key: saveId }, { token, skipDialog });
         } catch (err) {
           console.error(`${MODULE_ID} | save roll from defenses panel failed`, err);
         } finally {
@@ -1357,7 +1361,6 @@ export class RollRequestChat {
   static async _buildDefensesPanel(actor) {
     const rollData = actor.getRollData();
     const sys = actor.system;
-    const formatTextNotes = (notes) => notes?.split(/[\n\r]+/).map((text) => ({ text })) ?? [];
 
     const [acNotes, cmdNotes, srNotes, saveNotes] = await Promise.all([
       actor.getContextNotesParsed("ac", { rollData }),
@@ -1365,21 +1368,34 @@ export class RollRequestChat {
       actor.getContextNotesParsed("sr", { rollData }),
       actor.getContextNotesParsed("allSavingThrows", { rollData }),
     ]);
-    if (sys.attributes?.acNotes) acNotes.push(...formatTextNotes(sys.attributes.acNotes));
-    if (sys.attributes?.cmdNotes) cmdNotes.push(...formatTextNotes(sys.attributes.cmdNotes));
-    if (sys.attributes?.srNotes) srNotes.push(...formatTextNotes(sys.attributes.srNotes));
-    if (sys.attributes?.saveNotes) saveNotes.push(...formatTextNotes(sys.attributes.saveNotes));
 
-    // Damage reduction / energy resistance (string maps keyed by type)
-    const drNotes = Object.values(actor.parseResistances?.("dr") ?? {}).map((text) => ({ text }));
-    const erNotes = Object.values(actor.parseResistances?.("eres") ?? {}).map((text) => ({ text }));
+    // Damage reduction / energy resistance. PF1 has no public formatter for
+    // these; its own defense card uses this same internal one.
+    const resistances = (list, kind) => {
+      if (!list?.length) return [];
+      const texts = pf1.utils.internal?.parseResistances?.(list, kind)
+        ?? list.map(({ amount, types }) => [amount, ...(types ?? [])].join(" "));
+      return texts.map((text) => ({ text }));
+    };
+    const traits = sys.traits ?? {};
+    const drNotes = resistances(traits.dr, "dr");
+    const erNotes = resistances(traits.eres, "eres");
+    const immunityNotes = [...(traits.di?.names ?? [])].map((text) => ({ text }));
+    const vulnerabilityNotes = [...(traits.dv?.names ?? [])].map((text) => ({ text }));
 
     // Active conditions flagged for defense display
-    const conditions = Object.entries(sys.conditions ?? {})
-      .filter(([, enabled]) => enabled)
-      .map(([id]) => pf1.registry?.conditions?.get(id))
+    const conditions = [...actor.statuses]
+      .map((id) => pf1.registry.conditions.get(id))
       .filter((c) => c?.showInDefense)
       .map((c) => ({ text: c.name }));
+
+    // Wound threshold penalties, as on PF1's card
+    const wounds = actor.getWoundThresholdData?.();
+    if (wounds?.valid) {
+      const text = game.i18n.localize(pf1.config.woundThresholdConditions[wounds.level]);
+      acNotes.push({ text });
+      cmdNotes.push({ text });
+    }
 
     const ac = sys.attributes?.ac ?? {};
     const cmd = sys.attributes?.cmd ?? {};
@@ -1399,9 +1415,9 @@ export class RollRequestChat {
       ff:    icon("fa-solid fa-shoe-prints"),
       cmd:   icon("fa-solid fa-hand-fist", "fa-solid fa-shield-alt"),
       ffcmd: icon("fa-solid fa-hand-fist", "fa-solid fa-shoe-prints"),
-      fort:  icon("icon-pf icon-heart-plus"),
-      ref:   icon("icon-pf icon-divert"),
-      will:  icon("icon-pf icon-brain"),
+      fort:  icon("pf-icon pf-heart-plus"),
+      ref:   icon("pf-icon pf-divert"),
+      will:  icon("pf-icon pf-brain"),
     };
     // Contrast tone for a stat's glyph and value. Three groups, constant down
     // the panel: red for AC / CMD / Fortitude, blue for touch AC / Will, green
@@ -1464,6 +1480,8 @@ export class RollRequestChat {
       noteGroup(game.i18n.localize("RR.Def.SaveNotes"), saveNotes),
       noteGroup(game.i18n.localize("RR.Def.DamageReduction"), drNotes),
       noteGroup(game.i18n.localize("RR.Def.EnergyResistance"), erNotes),
+      noteGroup(game.i18n.localize("RR.Def.Immunities"), immunityNotes),
+      noteGroup(game.i18n.localize("RR.Def.Vulnerabilities"), vulnerabilityNotes),
       noteGroup(game.i18n.localize("RR.Def.Conditions"), conditions),
     );
 
@@ -1899,7 +1917,7 @@ export class RollRequestChat {
         // RAW: a Knowledge check of DC 10 or lower can be attempted untrained;
         // every other trained-only skill (and Knowledge above DC 10) still gates.
         const knowledgeUntrainedOk =
-          RollRequestChat._isKnowledgeSkill(request.key) && dc != null && dc <= 10;
+          isKnowledge(request.key) && dc != null && dc <= 10;
         // A targeted row may lift the gate for its own actor (API: targetedActors[].allowUntrained),
         // for a caller whose rules allow this check untrained in this case.
         const rowUntrainedOk = rollType === "targeted"
@@ -1962,34 +1980,20 @@ export class RollRequestChat {
     }
 
     // --- Perform the Roll ---
-    let rollResult;
-    const terms = subjectMods.terms;
+    let result;
     try {
-      if (rollType === "targeted" && currentFlags.includeAid) {
-        // Pre-populate this actor's accumulated aid bonus into the roll dialog
-        const aidTotal = RollRequestChat._calculateAidTotalForActor(currentFlags, targetActorId);
-        rollResult = await RollRequestChat._rollWithAidBonus(actor, request, currentFlags, dc, aidTotal, skipDialog, terms);
-      } else if (rollType === "primary" && currentFlags.includeAid) {
-        rollResult = await RollRequestChat._rollWithAidBonus(actor, request, currentFlags, dc, null, skipDialog, terms);
-      } else if (rollType === "multi" && currentFlags.includeAid) {
-        // Use the current unredeemed aid pool (resets to 0 after each primary roll)
-        const aidTotal = currentFlags.aidTotal || 0;
-        rollResult = await RollRequestChat._rollWithAidBonus(actor, request, currentFlags, dc, aidTotal, skipDialog, terms);
-      } else {
-        rollResult = await RollRequestChat._performRoll(actor, request, dc, { skipDialog }, terms);
-      }
+      const aidTotal = RollRequestChat._bankedAid(currentFlags, rollType, targetActorId);
+      result = await RollRequestChat._performRoll(actor, request, dc, { skipDialog, aidTotal, terms: subjectMods.terms });
     } catch (err) {
       console.error(`${MODULE_ID} | Roll error:`, err);
       ui.notifications.error(game.i18n.localize("RR.Notif.RollError"));
       return;
     }
 
-    if (!rollResult) return; // User cancelled the dialog
+    if (!result) return; // Dialog closed, or a check this actor cannot make
+    const { roll, notes } = result;
 
-    await RollRequestChat._showDiceSoNice(rollResult, currentFlags.rollMode);
-
-    // Extract effect notes and footnotes
-    const notes = await RollRequestChat._getEffectNotes(actor, request, rollResult);
+    await RollRequestChat._showDiceSoNice(roll, currentFlags.rollMode);
 
     // Build the result entry
     const resultEntry = {
@@ -1998,10 +2002,10 @@ export class RollRequestChat {
       resultKey: rollType === "targeted" ? targetActorId : actor.id,
       actorName: actor.name,
       actorImg: actor.img,
-      total: rollResult.total,
-      formula: rollResult.formula,
-      naturalRoll: rollResult.dice?.[0]?.results?.[0]?.result ?? null,
-      rollData: rollResult.toJSON(),
+      total: roll.total,
+      formula: roll.formula,
+      naturalRoll: roll.dice?.[0]?.results?.[0]?.result ?? null,
+      rollData: roll.toJSON(),
       notes,
       distance: subjectMods.distance,
     };
@@ -2042,111 +2046,48 @@ export class RollRequestChat {
   // Perform a silent roll (no chat message)
   // ----------------------------------------------------------
 
-  static async _performRoll(actor, request, dc, extraOpts = {}, terms = []) {
-    const opts = {
-      skipDialog: false,
-      chatMessage: false,
-      ...rollOptionsFor(request),
-      ...extraOpts,
-    };
-    if (dc != null) opts.dc = dc;
-    // Subject modifiers ride in the situational bonus, where the roller sees them.
-    const bonus = joinTerms(terms);
-    if (bonus) opts.bonus = bonus;
-
-    let msg;
-    if (request.type === "ability") {
-      msg = await actor.rollAbilityTest(request.key, opts);
-    } else if (request.type === "save") {
-      msg = await actor.rollSavingThrow(request.key, opts);
-    } else if (request.type === "skill") {
-      msg = await actor.rollSkill(request.key, opts);
-    } else if (request.type === "spellcasting") {
-      msg = await rollSpellcasting(actor, request.key, opts);
-    } else if (request.type === "dice") {
-      // Plain dice roll
-      const roll = new Roll(request.key);
-      await roll.evaluate();
-      return roll;
+  /**
+   * @param {Actor} actor
+   * @param {object} request - The check, or a "dice" request whose key is a formula.
+   * @param {number|null} dc
+   * @param {object} [options]
+   * @param {boolean} [options.skipDialog]
+   * @param {number} [options.aidTotal] - Banked aid to fold in.
+   * @param {object[]} [options.terms] - Subject modifiers.
+   * @param {boolean} [options.quiet] - Log a check the actor cannot make instead of warning.
+   * @returns {Promise<{roll: Roll, notes: string[]}|null>}
+   */
+  static async _performRoll(actor, request, dc, { skipDialog = false, aidTotal = 0, terms = [], quiet = false } = {}) {
+    if (request.type === "dice") {
+      const formula = aidTotal > 0 ? `${request.key} + ${aidTotal}[Aid Another]` : request.key;
+      return { roll: await new Roll(formula).evaluate(), notes: [] };
     }
 
-    if (!msg) return null;
-
-    // PF1 returns message data when chatMessage: false
-    // Extract the Roll from msg.rolls (array of JSON strings or Roll instances)
-    if (msg.rolls?.length) {
-      const r = msg.rolls[0];
-      if (r instanceof Roll) return r;
-      if (typeof r === "string") return Roll.fromJSON(r);
-      if (typeof r === "object") return Roll.fromData(r);
-    }
-    if (msg instanceof Roll) return msg;
-
-    return null;
-  }
-
-  // ----------------------------------------------------------
-  // Perform roll with aid bonus pre-populated in dialog
-  // ----------------------------------------------------------
-
-  static async _rollWithAidBonus(actor, request, flags, dc, aidTotalOverride = null, skipDialog = false, terms = []) {
-    const aidTotal = aidTotalOverride !== null
-      ? aidTotalOverride
-      : RollRequestChat._calculateAidTotal(flags);
-
-    const opts = {
-      skipDialog,
-      chatMessage: false,
-      ...rollOptionsFor(request),
-    };
+    const opts = { skipDialog, chatMessage: false, ...rollOptionsFor(request) };
     if (dc != null) opts.dc = dc;
-
-    // Pre-populate the situational bonus with the aid total and any subject modifiers
+    // Aid and subject modifiers ride in the situational bonus, where the roller sees them.
     const bonus = joinTerms([
       ...(aidTotal > 0 ? [{ value: aidTotal, flavor: "Aid Another" }] : []),
       ...terms,
     ]);
     if (bonus) opts.bonus = bonus;
 
-    let msg;
-    if (request.type === "ability") {
-      msg = await actor.rollAbilityTest(request.key, opts);
-    } else if (request.type === "save") {
-      msg = await actor.rollSavingThrow(request.key, opts);
-    } else if (request.type === "skill") {
-      msg = await actor.rollSkill(request.key, opts);
-    } else if (request.type === "spellcasting") {
-      msg = await rollSpellcasting(actor, request.key, opts);
-    } else if (request.type === "dice") {
-      const formula = aidTotal > 0 ? `${request.key} + ${aidTotal}[Aid Another]` : request.key;
-      const roll = new Roll(formula);
-      await roll.evaluate();
-      return roll;
-    }
-
-    if (!msg) return null;
-
-    // PF1 returns message data when chatMessage: false
-    if (msg.rolls?.length) {
-      const r = msg.rolls[0];
-      if (r instanceof Roll) return r;
-      if (typeof r === "string") return Roll.fromJSON(r);
-      if (typeof r === "object") return Roll.fromData(r);
-    }
-    if (msg instanceof Roll) return msg;
-
-    return null;
+    const result = await rollCheck(actor, request, opts, { quiet });
+    if (!result) return null;
+    // Notes a sub-options provider attached to the roll itself (SUB-OPTIONS-SPEC §6).
+    return { roll: result.roll, notes: [...result.notes, ...providerNotes(request, result.roll)] };
   }
 
-  // ----------------------------------------------------------
-  // Whether a skill key is a Knowledge skill. Every Knowledge skill key —
-  // system (kar, kdu, ken, …) and astora's custom kps — begins with "k", and no
-  // other PF1 skill does, so the prefix is a reliable test. Used for the RAW
-  // "Knowledge DC 10 or lower may be attempted untrained" exception.
-  // ----------------------------------------------------------
-
-  static _isKnowledgeSkill(key) {
-    return typeof key === "string" && key.startsWith("k");
+  /** Aid already banked toward a check of this kind; an aid roll itself takes none. */
+  static _bankedAid(flags, rollType, targetActorId = null) {
+    if (!flags.includeAid) return 0;
+    switch (rollType) {
+      case "targeted": return RollRequestChat._calculateAidTotalForActor(flags, targetActorId);
+      case "primary":  return RollRequestChat._calculateAidTotal(flags);
+      // The unredeemed pool, emptied by each check that uses it.
+      case "multi":    return flags.aidTotal || 0;
+      default:         return 0;
+    }
   }
 
   // ----------------------------------------------------------
@@ -2254,36 +2195,6 @@ export class RollRequestChat {
   }
 
   // ----------------------------------------------------------
-  // Get effect notes for a request type
-  // ----------------------------------------------------------
-
-  static async _getEffectNotes(actor, request, roll = null) {
-    try {
-      if (typeof actor.getContextNotesParsed !== "function") return [];
-      // Notes a sub-options provider attached to the roll itself (SUB-OPTIONS-SPEC §6).
-      const extra = providerNotes(request, roll);
-
-      let context;
-      if (request.type === "skill") {
-        context = `skill.${request.key}`;
-      } else if (request.type === "save") {
-        context = `savingThrow.${request.key}`;
-      } else if (request.type === "ability") {
-        context = `abilityChecks.${request.key}`;
-      } else if (request.type === "spellcasting") {
-        context = notesContext(actor, request.key);
-      }
-
-      if (!context) return extra;
-
-      const notes = await actor.getContextNotesParsed(context);
-      return [...notes.map(n => n.text), ...extra];
-    } catch {
-      return [];
-    }
-  }
-
-  // ----------------------------------------------------------
   // Show Dice So Nice 3D animation for a roll
   // ----------------------------------------------------------
 
@@ -2301,7 +2212,7 @@ export class RollRequestChat {
         return;
       } else {
         const chatData = {};
-        ChatMessage.applyRollMode(chatData, rollMode);
+        ChatMessage.applyMode(chatData, coreMode(rollMode));
         const whisper = chatData.whisper?.length ? chatData.whisper : null;
         const blind = chatData.blind || false;
         await game.dice3d.showForRoll(cleanRoll, game.user, true, whisper, blind);
@@ -2341,7 +2252,7 @@ export class RollRequestChat {
    * Fold banked aid into a result whose roll was made outside this card.
    *
    * A roll made through the card carries its aid already, pre-populated into the
-   * roll dialog by _rollWithAidBonus. One lifted from chat never saw it, so the
+   * roll dialog by _performRoll. One lifted from chat never saw it, so the
    * bonus is appended to the stored roll as a real term rather than added to the
    * total alone — that keeps the expanded breakdown agreeing with the number
    * beside it, and gives the aid its own line in the tooltip.
@@ -2629,10 +2540,9 @@ export class RollRequestChat {
     // whole card and an embed several levels down in the same flags.
     const changes = {};
 
-    // Entries to remove, as [mapKey, entryKey]. A flag object written whole is
-    // *merged* with what is already stored, so dropping a key from the clone in
-    // `changes` is not enough — the removal needs Foundry's own `-=` syntax.
-    const removals = [];
+    // Maps that lost an entry. An object written to a flag is *merged* with what
+    // is stored, so these have to replace it outright.
+    const replaced = new Set();
 
     if (rollType === "multi") {
       const rolledActors = foundry.utils.deepClone(flags.rolledActors || {});
@@ -2646,7 +2556,7 @@ export class RollRequestChat {
         // entry goes rather than leaving one token showing two results for it.
         if (opts.isRepick && aidResults[resultEntry.tokenId]) {
           delete aidResults[resultEntry.tokenId];
-          removals.push(["aidResults", resultEntry.tokenId]);
+          replaced.add("aidResults");
         }
         for (const entry of Object.values(aidResults)) {
           if (!entry.consumed) entry.consumed = true;
@@ -2666,7 +2576,7 @@ export class RollRequestChat {
         const rolledActors = foundry.utils.deepClone(flags.rolledActors || {});
         delete rolledActors[resultEntry.tokenId];
         changes.rolledActors = rolledActors;
-        removals.push(["rolledActors", resultEntry.tokenId]);
+        replaced.add("rolledActors");
       }
 
     } else if (rollType === "aid") {
@@ -2701,20 +2611,12 @@ export class RollRequestChat {
       changes.usedActorIds = usedActorIds;
     }
 
-    const updatedFlags = foundry.utils.mergeObject(foundry.utils.deepClone(flags), changes);
+    // Each change is a whole value, so the card is redrawn from exactly what is stored.
+    const updatedFlags = { ...foundry.utils.deepClone(flags), ...changes };
 
     const updateData = {};
     for (const [key, value] of Object.entries(changes)) {
-      updateData[RollRequestChat._statePath(slot, key)] = value;
-    }
-    // After the loop above, never before it: both paths expand onto the same
-    // object, and a `-=` written first would be overwritten by the whole-map
-    // write that followed it.
-    for (const [mapKey, entryKey] of removals) {
-      // mergeObject re-added the key from the stored flags; drop it again so the
-      // re-rendered content matches what the document is about to hold.
-      delete updatedFlags[mapKey]?.[entryKey];
-      updateData[RollRequestChat._statePath(slot, `${mapKey}.-=${entryKey}`)] = null;
+      updateData[RollRequestChat._statePath(slot, key)] = replaced.has(key) ? _replace(value) : value;
     }
     // An embedded request never touches message.content — the host owns it, and
     // rewriting it would freeze whatever the host had injected at render time.
@@ -3771,26 +3673,26 @@ export class RollRequestChat {
         if (!currentFlags) break;
         if ((currentFlags.usedActorIds || []).includes(target.id)) continue;
 
-        let rollResult;
+        let result;
         try {
-          rollResult = await RollRequestChat._performRoll(actor, flags.request, flags.dc, { skipDialog: true });
+          result = await RollRequestChat._performRoll(actor, flags.request, flags.dc, { skipDialog: true, quiet: true });
         } catch (err) {
           console.error(`${MODULE_ID} | Bulk save roll error for ${actor.name}:`, err);
           continue;
         }
-        if (!rollResult) continue;
+        if (!result) continue;
+        const { roll, notes } = result;
 
-        const notes = await RollRequestChat._getEffectNotes(actor, flags.request, rollResult);
         const resultEntry = {
           tokenId: tokenDoc.id,
           actorId: actor.id,
           resultKey: target.id,
           actorName: actor.name,
           actorImg: actor.img,
-          total: rollResult.total,
-          formula: rollResult.formula,
-          naturalRoll: rollResult.dice?.[0]?.results?.[0]?.result ?? null,
-          rollData: rollResult.toJSON(),
+          total: roll.total,
+          formula: roll.formula,
+          naturalRoll: roll.dice?.[0]?.results?.[0]?.result ?? null,
+          rollData: roll.toJSON(),
           notes,
         };
 
@@ -3885,26 +3787,28 @@ export class RollRequestChat {
           actor,
         });
 
-        let rollResult;
+        let result;
         try {
-          rollResult = await RollRequestChat._performRoll(actor, request, initialFlags.dc, { skipDialog: true }, subjectMods.terms);
+          result = await RollRequestChat._performRoll(actor, request, initialFlags.dc, {
+            skipDialog: true, quiet: true, terms: subjectMods.terms,
+          });
         } catch (err) {
           console.error(`${MODULE_ID} | Bulk roll error for ${actor.name}:`, err);
           continue;
         }
-        if (!rollResult) continue;
+        if (!result) continue;
+        const { roll, notes } = result;
 
-        const notes = await RollRequestChat._getEffectNotes(actor, request, rollResult);
         const resultEntry = {
           tokenId,
           actorId: actor.id,
           resultKey: target.id,
           actorName: actor.name,
           actorImg: actor.img,
-          total: rollResult.total,
-          formula: rollResult.formula,
-          naturalRoll: rollResult.dice?.[0]?.results?.[0]?.result ?? null,
-          rollData: rollResult.toJSON(),
+          total: roll.total,
+          formula: roll.formula,
+          naturalRoll: roll.dice?.[0]?.results?.[0]?.result ?? null,
+          rollData: roll.toJSON(),
           notes,
           distance: subjectMods.distance,
         };

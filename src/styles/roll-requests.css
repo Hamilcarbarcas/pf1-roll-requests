@@ -1337,15 +1337,12 @@
   color: var(--arr-def-tone, #555);
 }
 
-/* PF1's masked SVG glyphs (the three saves). Its own rule fixes them at 24px
-   on a black fill; both have to be overridden here to sit in a stat row.
-   Sized slightly above the FA glyphs, which carry internal padding the masks
-   don't, so the two read as the same weight in a row. */
-.pf1-roll-requests .arr-def-glyphs > i.icon-pf {
-  display: inline-block;
-  width: calc(var(--arr-def-stat-size, 11px) * 1.15);
-  height: calc(var(--arr-def-stat-size, 11px) * 1.15);
-  background-color: var(--arr-def-tone, #555);
+/* PF1's icon font (the three saves). Sized slightly above the FA glyphs, which
+   carry internal padding these don't, so the two read as the same weight in a row. */
+.pf1-roll-requests .arr-def-glyphs > i.pf-icon {
+  font-size: calc(var(--arr-def-stat-size, 11px) * 1.15);
+  line-height: 1;
+  color: var(--arr-def-tone, #555);
 }
 
 .arr-def-label {
@@ -1560,7 +1557,7 @@
    below already carry their own spacing, so only the gap above is set here.
    ============================================================ */
 
-.pf1.chat-card > .arr-save-insert {
+.message-content > .pf1:is(.item-card, .chat-card) > .arr-save-insert {
   margin-bottom: 3px;
 }
 
@@ -1956,4 +1953,184 @@
 .pf1-opposed-check .oc-actions {
   text-align: center;
   margin-top: 2px;
+}
+
+/* ============================================================
+   Request defaults: dialog markers and the config window
+   ============================================================ */
+
+.pf1-roll-requests.roll-request-dialog .arr-from-default {
+  outline: 1px dashed #ff9f40;
+  outline-offset: 1px;
+}
+
+.pf1-roll-requests.roll-request-dialog .arr-dc-formula {
+  flex: 0 0 100%;
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.pf1-roll-requests.request-defaults-config .window-content {
+  display: grid;
+  grid-template-columns: 250px 1fr;
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+}
+
+.pf1-roll-requests.request-defaults-config .form-footer {
+  grid-column: 1 / -1;
+}
+
+.pf1-roll-requests.request-defaults-config [hidden] {
+  display: none !important;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-pane {
+  min-height: 0;
+  gap: 6px;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-search {
+  flex: 0 0 auto;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-tree {
+  flex: 1;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-row {
+  align-items: center;
+  gap: 4px;
+  padding: 1px 4px;
+  font-size: 12px;
+  line-height: 20px;
+  border: 1px solid transparent;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-row:hover {
+  border-color: #ff6400;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-row.selected {
+  border-color: #ff6400;
+  background: rgba(255, 255, 255, 0.15);
+  font-weight: bold;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-caret {
+  flex: 0 0 12px;
+  text-align: center;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-caret i {
+  transition: transform 0.15s;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-open > .arr-defaults-row .arr-defaults-caret i,
+.pf1-roll-requests.request-defaults-config .arr-search-open > .arr-defaults-row .arr-defaults-caret i {
+  transform: rotate(90deg);
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-name {
+  flex: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Full dot: this entry has defaults. Hollow: only some of its uses do. */
+.pf1-roll-requests.request-defaults-config .arr-defaults-dot {
+  flex: 0 0 auto;
+  font-size: 7px;
+  color: #ff9f40;
+  visibility: hidden;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-set > .arr-defaults-dot,
+.pf1-roll-requests.request-defaults-config .arr-sub-set > .arr-defaults-dot {
+  visibility: visible;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-sub-set:not(.arr-set) > .arr-defaults-dot {
+  opacity: 0.45;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-subs {
+  display: none;
+  margin-left: 16px;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-open > .arr-defaults-subs,
+.pf1-roll-requests.request-defaults-config .arr-search-open > .arr-defaults-subs {
+  display: block;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-editor {
+  overflow-y: auto;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-title h3 {
+  margin: 0;
+  border: none;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-subtitle {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-fields {
+  display: grid;
+  grid-template-columns: auto 160px 1fr;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-head {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-fields input[type="checkbox"] {
+  margin: 0;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 26px;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-value input[type="number"] {
+  width: 70px;
+  flex: 0 0 auto;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-value input[type="text"],
+.pf1-roll-requests.request-defaults-config .arr-defaults-value select {
+  flex: 1;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-inherited {
+  font-style: italic;
+  opacity: 0.85;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-inherited.arr-unset {
+  opacity: 0.5;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-source {
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.pf1-roll-requests.request-defaults-config .arr-defaults-empty {
+  opacity: 0.7;
+  font-style: italic;
 }

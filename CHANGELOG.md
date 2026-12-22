@@ -9,7 +9,22 @@
 
 ## [Unreleased]
 
+### Changed: Foundry v14 and PF1 v12 (breaking for callers)
+- **Requires Foundry v14 and PF1 v12.0.** Foundry v13 stays on the earlier line.
+- **Skill ids are PF1 v12's full ids (API).** `"per"` is now `"perception"`, `"kar"` is `"knowledge.arcana"`. Old ids are not translated: a request naming a skill nobody could roll is refused with an error. The full table is in [api.md](api.md#skill-ids).
+- **Skill lists come from the skill packs the world uses**, so skills added by a pack appear by name. Knowledge is listed by field only.
+- **Notes under a result are the ones PF1 puts on the roll.** They now include PF1's own remarks, such as wound thresholds and untrained use.
+- **A check set on an action is stored on the action**, so duplicating or deleting the action copies or removes it too. Existing checks move over the first time a GM loads the world; for compendiums see [api.md](api.md#checks-stored-on-actions).
+- **Concentration and caster level checks roll from PF1 v12's spellcasting profiles.**
+- A check the actor cannot make at all, such as a skill it does not have, says so. In a bulk roll that target is skipped.
+- The defenses dropdown also lists **immunities**, **vulnerabilities** and wound threshold penalties, as PF1's defense card does.
+- **Close or finish open requests before updating a world to v14.** Requests posted on v13 still display.
+
+### Removed
+- The one-time carry-over of the old **Uncap Aid Another** setting into **House Rules**. It ran in the last v13 version.
+
 ### Added
+- **Request defaults.** Under **Settings → Configure Request Defaults**, set what a request starts with for each check and each of its uses: check mode, DC, roll mode, flavor and the other request settings. Picking the check in the Roll Request dialog fills them in, and every field stays editable. A use starts from PF1's base DC where PF1 gives a fixed one. See [Request Defaults](README.md#request-defaults).
 - **Checks declared on a card (API).** A module that posts its own PF1 action card, with no item behind it, can set `flags.pf1-roll-requests.check = { type, key, dc }` (`"ability"` or `"skill"`), and the auto-save request treats the card like an action with a configured check: the request replaces the target list, and the card gets a check button. A saving throw on the card still takes priority. Any auto-save request also accepts an actor uuid among the targets, for a character with no token on the canvas, as a tokenless row. See [api.md](api.md#declaring-a-check-on-a-card).
 - **Reveal from the chat context menu.** Right-click a request card for **Reveal Rolls**, **Reveal Pass/Fail**, **Reveal DC**, or **Reveal All** (GM only). Each entry appears only while that part is still hidden. Revealing anything on a private card makes it public, showing only the parts chosen. Covers every request on the card, auto-save requests included, where **Reveal DC** overrides PF1's **Obscure Save DCs** for those requests. Through the API, `game.pf1RollRequests.reveal(message, parts)` and `revealable(message)`. See [api.md](api.md#revealing-results).
 - **Sub-options for other modules (API).** `game.pf1RollRequests.subOptions` gives labels, the provider's selector (`pick`, with fixed `locked` ids) and roll options to modules that author their own saves, and a card flag `flags.pf1-roll-requests.saveTags` names a card's save tags for auto-save requests. See [api.md](api.md#authoring-sub-options-from-another-module).

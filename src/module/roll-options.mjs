@@ -48,7 +48,7 @@ export const QUICK_ACTIONS = [
     key: "spot",
     label: "RR.Quick.Spot",
     icon: "fa-eye",
-    request: { type: "skill", key: "per", name: "RR.Quick.SpotRollName" },
+    request: { type: "skill", key: "perception", name: "RR.Quick.SpotRollName" },
     promptActors: true,
     config: {
       mode: "targeted",
@@ -66,7 +66,7 @@ export const QUICK_ACTIONS = [
     key: "quick-perception",
     label: "RR.Quick.Perception",
     icon: "fa-binoculars",
-    request: { type: "skill", key: "per", name: "RR.Quick.SpotRollName" },
+    request: { type: "skill", key: "perception", name: "RR.Quick.SpotRollName" },
     useSelectedTokens: true,
     promptOptions: true,
     config: {
